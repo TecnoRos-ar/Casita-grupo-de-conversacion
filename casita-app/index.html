@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Casita — chat, voz y tareas</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#e8673c">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f6f1ea;--card:#fff;--ink:#2a2420;--muted:#8a7f76;--line:#eadfd3;
+  --brand:#e8673c;--brand2:#f4a259;--ok:#3a9d6e;--warn:#e0a422;--danger:#d6453d;
+  --voice:#6b5be6;--r:18px;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{font-family:Nunito,system-ui,sans-serif;background:#e9e1d6;color:var(--ink);display:flex;justify-content:center}
+#app{width:100%;max-width:440px;height:100%;background:var(--bg);display:flex;flex-direction:column;position:relative;overflow:hidden}
+header{padding:16px 18px 10px;display:flex;align-items:center;gap:10px}
+header h1{font-size:22px;font-weight:900;flex:1;letter-spacing:-.3px}
+header .sub{font-size:12px;color:var(--muted);font-weight:600}
+.iconbtn{border:0;background:var(--card);width:40px;height:40px;border-radius:12px;font-size:18px;cursor:pointer;box-shadow:0 1px 0 var(--line)}
+main{flex:1;overflow-y:auto;padding:0 16px 90px}
+nav{position:absolute;bottom:0;left:0;right:0;background:var(--card);display:flex;border-top:1px solid var(--line);padding:6px 4px calc(8px + env(safe-area-inset-bottom))}
+nav button{flex:1;border:0;background:none;font:inherit;font-size:11px;font-weight:700;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0;cursor:pointer;position:relative}
+nav button .i{font-size:21px}
+nav button.on{color:var(--brand)}
+nav .dot{position:absolute;top:2px;right:calc(50% - 20px);background:var(--danger);color:#fff;font-size:10px;border-radius:9px;padding:0 5px;min-width:17px}
+/* HOME */
+.house-wrap{position:relative;width:100%;aspect-ratio:1/1;max-width:400px;margin:4px auto 0}
+.house{position:absolute;left:50%;top:50%;transform:translate(-50%,-52%);width:38%;text-align:center}
+.house svg{width:100%;filter:drop-shadow(0 8px 14px rgba(120,70,30,.18))}
+.house .me{font-weight:800;font-size:13px;margin-top:-4px}
+.orbit{position:absolute;inset:0;border:2px dashed var(--line);border-radius:50%;margin:13%}
+.grp{position:absolute;width:76px;transform:translate(-50%,-50%);text-align:center;cursor:pointer;border:0;background:none;font:inherit}
+.grp .bub{width:58px;height:58px;margin:0 auto;border-radius:20px;display:flex;align-items:center;justify-content:center;font-size:26px;box-shadow:0 4px 10px rgba(0,0,0,.08);position:relative;transition:transform .15s}
+.grp:active .bub{transform:scale(.92)}
+.grp .nm{font-size:11px;font-weight:800;margin-top:5px;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.badge{position:absolute;top:-6px;right:-6px;background:var(--danger);color:#fff;font-size:11px;font-weight:800;border-radius:10px;padding:1px 6px;border:2px solid var(--bg);min-width:22px}
+.badge.pulse{animation:pulse 1.4s infinite}
+@keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.18)}}
+.voicedot{position:absolute;bottom:-4px;left:-4px;background:var(--voice);color:#fff;font-size:10px;border-radius:8px;padding:1px 5px;border:2px solid var(--bg)}
+.add-grp .bub{background:#fff;border:2px dashed var(--line);box-shadow:none;color:var(--muted)}
+.section-t{font-size:13px;font-weight:900;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin:18px 2px 8px}
+.card{background:var(--card);border-radius:var(--r);padding:12px 14px;box-shadow:0 1px 0 var(--line)}
+.row{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.row:last-child{border-bottom:0}
+.av{width:42px;height:42px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:900;color:#fff;flex-shrink:0;font-size:15px}
+.row .t{flex:1;min-width:0}
+.row .t b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .t small{color:var(--muted);font-size:13px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pill{font-size:11px;font-weight:800;padding:3px 8px;border-radius:20px;white-space:nowrap}
+.p-pend{background:#fdf0d5;color:#a37208}.p-prog{background:#e5e1fb;color:#5546c9}.p-done{background:#dcf1e6;color:#26734f}.p-late{background:#fbe0de;color:#b3342d}
+/* TABS */
+.tabs{display:flex;gap:6px;background:#efe6da;padding:4px;border-radius:14px;margin:0 16px 10px}
+.tabs button{flex:1;border:0;background:none;font:inherit;font-weight:800;font-size:13px;padding:8px;border-radius:10px;color:var(--muted);cursor:pointer}
+.tabs button.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.08)}
+/* CHAT */
+.chat{display:flex;flex-direction:column;gap:6px;padding-bottom:10px}
+.msg{max-width:80%;padding:8px 12px;border-radius:16px;font-size:15px;line-height:1.35;background:#fff;align-self:flex-start;box-shadow:0 1px 0 var(--line)}
+.msg.me{align-self:flex-end;background:#ffe3d3}
+.msg .who{font-size:12px;font-weight:900;margin-bottom:2px}
+.msg .tm{font-size:10px;color:var(--muted);text-align:right;margin-top:2px}
+.msg.task{border-left:4px solid var(--voice)}
+.composer{position:absolute;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:8px 10px calc(10px + env(safe-area-inset-bottom));display:flex;gap:8px;align-items:center}
+.composer input{flex:1;border:1px solid var(--line);border-radius:22px;padding:11px 14px;font:inherit;font-size:15px;background:var(--bg);outline:none}
+.send{border:0;background:var(--brand);color:#fff;width:44px;height:44px;border-radius:50%;font-size:18px;cursor:pointer}
+/* VOICE */
+.vch{display:flex;align-items:center;gap:10px;padding:12px;background:#fff;border-radius:14px;margin-bottom:8px;cursor:pointer;box-shadow:0 1px 0 var(--line)}
+.vch .ic{width:38px;height:38px;border-radius:12px;background:#ece9fd;color:var(--voice);display:flex;align-items:center;justify-content:center;font-size:18px}
+.vch.live{outline:2px solid var(--voice)}
+.mini-avs{display:flex}.mini-avs .av{width:24px;height:24px;font-size:10px;margin-left:-6px;border:2px solid #fff}
+.stage{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;padding:16px 4px}
+.tile{text-align:center}
+.tile .av{width:70px;height:70px;font-size:24px;margin:0 auto;transition:box-shadow .2s}
+.tile .av.talk{box-shadow:0 0 0 4px #fff,0 0 0 7px #3ad17f}
+.tile small{display:block;font-weight:800;font-size:12px;margin-top:6px}
+.vctl{display:flex;justify-content:center;gap:14px;margin-top:10px}
+.vctl button{border:0;width:56px;height:56px;border-radius:50%;font-size:22px;cursor:pointer;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.08)}
+.vctl .hang{background:var(--danger);color:#fff}
+.vctl .muted{background:#3a3330;color:#fff}
+.voicebar{position:absolute;left:10px;right:10px;bottom:72px;background:var(--voice);color:#fff;border-radius:14px;padding:10px 12px;display:flex;align-items:center;gap:10px;font-weight:800;font-size:13px;cursor:pointer;box-shadow:0 6px 16px rgba(80,60,200,.35);z-index:5}
+#app.has-vb .fab{bottom:136px}
+#app.has-vb main{padding-bottom:140px}
+.voicebar .lv{width:8px;height:8px;border-radius:50%;background:#3ad17f;animation:pulse 1s infinite}
+.voicebar button{margin-left:auto;border:0;background:rgba(255,255,255,.2);color:#fff;border-radius:10px;padding:6px 10px;font:inherit;font-weight:800;cursor:pointer}
+/* TASKS */
+.task{background:#fff;border-radius:14px;padding:12px 14px;margin-bottom:8px;box-shadow:0 1px 0 var(--line)}
+.task .top{display:flex;gap:10px;align-items:flex-start}
+.chk{width:24px;height:24px;border-radius:8px;border:2px solid var(--line);flex-shrink:0;cursor:pointer;display:flex;align-items:center;justify-content:center;color:#fff;font-size:14px;background:#fff}
+.chk.on{background:var(--ok);border-color:var(--ok)}
+.task b{font-size:15px;display:block}
+.task .meta{font-size:12px;color:var(--muted);margin-top:4px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.task.done b{text-decoration:line-through;color:var(--muted)}
+.task .acts{display:flex;gap:6px;margin-top:8px}
+.task .acts button{border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:5px 10px;font:inherit;font-size:12px;font-weight:800;cursor:pointer}
+.filters{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin-bottom:6px}
+.filters button{border:1px solid var(--line);background:#fff;border-radius:20px;padding:6px 12px;font:inherit;font-size:13px;font-weight:800;white-space:nowrap;cursor:pointer;color:var(--muted)}
+.filters button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:4px}
+.stat{background:#fff;border-radius:14px;padding:10px;text-align:center;box-shadow:0 1px 0 var(--line)}
+.stat b{font-size:22px;display:block}.stat small{font-size:11px;color:var(--muted);font-weight:700}
+/* FORMS / SHEET */
+.btn{border:0;background:var(--brand);color:#fff;font:inherit;font-weight:800;font-size:15px;padding:12px 16px;border-radius:14px;cursor:pointer;width:100%}
+.btn.sec{background:#fff;color:var(--ink);border:1px solid var(--line)}
+.fab{position:absolute;right:16px;bottom:84px;width:56px;height:56px;border-radius:18px;border:0;background:var(--brand);color:#fff;font-size:26px;box-shadow:0 6px 16px rgba(232,103,60,.4);cursor:pointer;z-index:4}
+textarea,.in,select{width:100%;border:1px solid var(--line);border-radius:12px;padding:11px 12px;font:inherit;font-size:15px;background:#fff;outline:none}
+textarea{min-height:110px;resize:vertical}
+label.l{display:block;font-size:12px;font-weight:900;color:var(--muted);margin:12px 0 5px;text-transform:uppercase;letter-spacing:.4px}
+.sheet-bg{position:absolute;inset:0;background:rgba(40,30,20,.4);z-index:20;display:flex;align-items:flex-end}
+.sheet{background:var(--bg);width:100%;border-radius:24px 24px 0 0;padding:18px 18px calc(20px + env(safe-area-inset-bottom));max-height:88%;overflow-y:auto;animation:up .2s}
+@keyframes up{from{transform:translateY(40px);opacity:0}}
+.sheet h2{font-size:19px;font-weight:900;margin-bottom:4px}
+.sheet p.h{font-size:13px;color:var(--muted)}
+.pick{display:flex;flex-wrap:wrap;gap:6px}
+.pick label{display:flex;align-items:center;gap:6px;background:#fff;border:1px solid var(--line);border-radius:20px;padding:6px 10px;font-size:13px;font-weight:700;cursor:pointer}
+.pick input{accent-color:var(--brand)}
+.emojis{display:flex;gap:6px;flex-wrap:wrap}
+.emojis button{border:2px solid transparent;background:#fff;border-radius:12px;width:42px;height:42px;font-size:20px;cursor:pointer}
+.emojis button.on{border-color:var(--brand)}
+.toast{position:absolute;top:14px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:14px;font-size:13px;font-weight:700;z-index:30;max-width:90%;box-shadow:0 6px 16px rgba(0,0,0,.2);cursor:pointer;animation:up .2s}
+.empty{text-align:center;color:var(--muted);padding:30px 10px;font-weight:600;font-size:14px}
+.note{font-size:12px;color:var(--muted);background:#fff6ea;border:1px dashed var(--brand2);border-radius:12px;padding:8px 10px;margin-top:8px}
+</style>
+</head>
+<body>
+<div id="app">
+  <header id="hdr"></header>
+  <div id="tabsSlot"></div>
+  <main id="main"></main>
+  <div id="extra"></div>
+  <nav id="nav"></nav>
+</div>
+
+<script>
+/* ---------- DATA ---------- */
+const COLORS=['#e8673c','#3a9d6e','#6b5be6','#d6453d','#1f8fb8','#c47f17','#b0469b','#4f7a2b','#e0567f','#2e6fd8'];
+const EMOJIS=['🏠','💼','⚽','🎸','👨‍👩‍👧','🍕','🚀','📚','🎮','💡','🛠️','❤️'];
+const BG=['#ffe3d3','#dcf1e6','#e5e1fb','#fbe0de','#d8eef7','#fdf0d5','#f5ddf0','#e4f0d6'];
+const uid=()=>Math.random().toString(36).slice(2,9);
+const now=()=>Date.now();
+const hhmm=t=>new Date(t).toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'});
+const dayStr=d=>{if(!d)return'';const x=new Date(d+'T12:00');return x.toLocaleDateString('es-AR',{day:'numeric',month:'short'})};
+const todayISO=(o=0)=>{const d=new Date();d.setDate(d.getDate()+o);return d.toISOString().slice(0,10)};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+function seed(){
+  const c=[['Lucía Gómez','+54 9 11 5555-1201'],['Martín Ruiz','+54 9 11 5555-1202'],['Sofía Pérez','+54 9 11 5555-1203'],['Diego Fernández','+54 9 11 5555-1204'],['Valen Torres','+54 9 11 5555-1205'],['Mamá','+54 9 11 5555-1206'],['Juan Ignacio','+54 9 11 5555-1207']]
+    .map((x,i)=>({id:'c'+i,name:x[0],phone:x[1],color:COLORS[i%COLORS.length]}));
+  const t=now();
+  const g=[
+    {id:'g1',name:'Equipo Trabajo',emoji:'💼',bg:BG[0],members:['c0','c1','c2','c3'],
+      voice:[{id:'v1',name:'Daily 9:30',people:['c1','c2']},{id:'v2',name:'Sala libre',people:[]}],
+      messages:[{id:uid(),from:'c1',text:'Buen día! Hoy cerramos el informe 💪',t:t-3600e3},{id:uid(),from:'c0',text:'Te dejé la tarea de revisar los números',t:t-3000e3},{id:uid(),from:'c2',text:'Entro a la daily en 5',t:t-600e3}]},
+    {id:'g2',name:'Familia',emoji:'👨‍👩‍👧',bg:BG[1],members:['c5','c6'],
+      voice:[{id:'v3',name:'Charla',people:[]}],
+      messages:[{id:uid(),from:'c5',text:'¿Venís el domingo a almorzar?',t:t-7200e3}]},
+    {id:'g3',name:'Fútbol Jueves',emoji:'⚽',bg:BG[2],members:['c3','c4','c6'],
+      voice:[{id:'v4',name:'Previa',people:['c4']}],
+      messages:[{id:uid(),from:'c4',text:'Falta 1 para el jueves!!',t:t-1800e3},{id:uid(),from:'c3',text:'Yo llevo la pelota',t:t-1700e3}]},
+    {id:'g4',name:'Proyecto App',emoji:'🚀',bg:BG[3],members:['c0','c2','c4'],
+      voice:[{id:'v5',name:'Diseño',people:[]}],
+      messages:[{id:uid(),from:'c2',text:'Subí los mockups nuevos',t:t-5400e3}]}
+  ];
+  const tasks=[
+    {id:uid(),title:'Revisar números del informe Q4',desc:'Chequear la planilla antes de las 18 h',from:'c0',to:'me',group:'g1',due:todayISO(0),status:'pend'},
+    {id:uid(),title:'Mandar presupuesto al cliente',desc:'',from:'c1',to:'me',group:'g1',due:todayISO(-1),status:'prog'},
+    {id:uid(),title:'Comprar pan para el domingo',desc:'',from:'c5',to:'me',group:'g2',due:todayISO(3),status:'pend'},
+    {id:uid(),title:'Validar los mockups',desc:'Pantallas de login y home',from:'c2',to:'me',group:'g4',due:todayISO(2),status:'pend'},
+    {id:uid(),title:'Reservar la cancha',desc:'',from:'me',to:'c4',group:'g3',due:todayISO(1),status:'prog'},
+    {id:uid(),title:'Armar minuta de la daily',desc:'',from:'me',to:'c3',group:'g1',due:todayISO(-2),status:'done'}
+  ];
+  return {me:'Vos',contacts:c,groups:g,dms:{c1:[{id:uid(),from:'c1',text:'¿Tenés un minuto para hablar del cliente?',t:t-900e3}],c5:[{id:uid(),from:'c5',text:'Te quiero hijo/a ❤️',t:t-86400e3}]},
+    tasks,unread:{g1:3,g3:2,g4:1,'dm:c1':1},voice:null,muted:false};
+}
+let S;
+try{S=JSON.parse(localStorage.getItem('casita_v1'))||seed()}catch(e){S=seed()}
+const save=()=>{try{localStorage.setItem('casita_v1',JSON.stringify(S))}catch(e){}};
+const C=id=>id==='me'?{id:'me',name:S.me,color:'#2a2420'}:S.contacts.find(c=>c.id===id)||{name:'?',color:'#999'};
+const G=id=>S.groups.find(g=>g.id===id);
+const initials=n=>n.split(' ').map(w=>w[0]).slice(0,2).join('').toUpperCase();
+const av=(id,cls='')=>{const c=C(id);return `<div class="av ${cls}" style="background:${c.color}">${esc(initials(c.name))}</div>`};
+
+/* ---------- ROUTER ---------- */
+let V={view:'home',gid:null,tab:'chat',dm:null,taskFilter:'mine',voiceOpen:false};
+const $=id=>document.getElementById(id);
+function go(o){Object.assign(V,o);render();$('main').scrollTop=0}
+
+function totalUnread(){return Object.values(S.unread).reduce((a,b)=>a+b,0)}
+function dmUnread(){return Object.entries(S.unread).filter(([k])=>k.startsWith('dm:')).reduce((a,[,v])=>a+v,0)}
+function myOpenTasks(){return S.tasks.filter(t=>t.to==='me'&&t.status!=='done').length}
+
+function render(){
+  renderNav();$('nav').style.display='';
+  $('tabsSlot').innerHTML='';$('extra').innerHTML='';
+  ({home:vHome,group:vGroup,dm:vDM,chats:vChats,tasks:vTasks,contacts:vContacts})[V.view]();
+  renderVoiceBar();
+  save();
+}
+function renderNav(){
+  const items=[['home','🏠','Casita',totalUnread()-dmUnread()],['chats','💬','Directos',dmUnread()],['tasks','✅','Tareas',myOpenTasks()],['contacts','📇','Contactos',0]];
+  const cur=V.view==='group'?'home':V.view==='dm'?'chats':V.view;
+  $('nav').innerHTML=items.map(([v,i,l,n])=>`<button class="${cur===v?'on':''}" onclick="go({view:'${v}'})"><span class="i">${i}</span>${l}${n?`<span class="dot">${n}</span>`:''}</button>`).join('');
+}
+function hdr(title,sub='',left='',right=''){
+  $('hdr').innerHTML=`${left}<div style="flex:1;min-width:0"><h1>${title}</h1>${sub?`<div class="sub">${sub}</div>`:''}</div>${right}`;
+}
+const back=to=>`<button class="iconbtn" onclick="go({view:'${to}'})">←</button>`;
+
+/* ---------- HOME (casita) ---------- */
+function vHome(){
+  const tu=totalUnread();
+  hdr('Mi Casita',tu?`Tenés ${tu} mensaje${tu>1?'s':''} sin leer`:'Todo al día ✨','',`<button class="iconbtn" onclick="sheetGroup()">＋</button>`);
+  const gs=S.groups,n=gs.length+1,R=37;
+  let bubbles=gs.map((g,i)=>{
+    const a=-Math.PI/2+i*2*Math.PI/n,x=50+R*Math.cos(a),y=50+R*Math.sin(a);
+    const un=S.unread[g.id]||0,live=g.voice.reduce((s,v)=>s+v.people.length,0)+(S.voice&&S.voice.gid===g.id?1:0);
+    return `<button class="grp" style="left:${x}%;top:${y}%" onclick="go({view:'group',gid:'${g.id}',tab:'chat'})">
+      <div class="bub" style="background:${g.bg}">${g.emoji}${un?`<span class="badge pulse">${un}</span>`:''}${live?`<span class="voicedot">🔊${live}</span>`:''}</div>
+      <div class="nm">${esc(g.name)}</div></button>`}).join('');
+  const a=-Math.PI/2+gs.length*2*Math.PI/n;
+  bubbles+=`<button class="grp add-grp" style="left:${50+R*Math.cos(a)}%;top:${50+R*Math.sin(a)}%" onclick="sheetGroup()"><div class="bub">＋</div><div class="nm" style="color:var(--muted)">Nuevo</div></button>`;
+  const hasMail=tu>0;
+  const pending=S.tasks.filter(t=>t.to==='me'&&t.status!=='done').sort((a,b)=>a.due.localeCompare(b.due)).slice(0,3);
+  $('main').innerHTML=`
+  <div class="house-wrap"><div class="orbit"></div>
+    <div class="house">${houseSVG(hasMail)}<div class="me">${esc(S.me)}</div></div>${bubbles}</div>
+  <div class="section-t">Tareas que te delegaron</div>
+  ${pending.length?pending.map(taskCard).join(''):'<div class="card empty">No tenés tareas pendientes 🎉</div>'}
+  ${pending.length?`<button class="btn sec" style="margin-top:4px" onclick="go({view:'tasks'})">Ver todas las tareas</button>`:''}`;
+}
+function houseSVG(mail){
+  return `<svg viewBox="0 0 120 110"><path d="M10 52 L60 12 L110 52" fill="none" stroke="#c4552f" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="80" y="18" width="12" height="22" rx="2" fill="#b8573a"/>
+  <path d="M22 50 L60 20 L98 50 V100 H22Z" fill="#fff4e8" stroke="#e8673c" stroke-width="3"/>
+  <rect x="50" y="68" width="20" height="32" rx="3" fill="#e8673c"/><circle cx="65" cy="85" r="1.8" fill="#fff"/>
+  <rect x="30" y="58" width="14" height="14" rx="2" fill="#bfe3f2" stroke="#e8673c" stroke-width="2"/>
+  <rect x="76" y="58" width="14" height="14" rx="2" fill="#bfe3f2" stroke="#e8673c" stroke-width="2"/>
+  <g transform="translate(100,82)">${mail?`<rect x="-14" y="-4" width="22" height="16" rx="3" fill="#fff" stroke="#d6453d" stroke-width="2"><animate attributeName="y" values="-4;-8;-4" dur="1.2s" repeatCount="indefinite"/></rect><path d="M-14 -2 L-3 6 L8 -2" fill="none" stroke="#d6453d" stroke-width="2"><animateTransform attributeName="transform" type="translate" values="0 0;0 -4;0 0" dur="1.2s" repeatCount="indefinite"/></path>`:''}
+  <rect x="-6" y="12" width="4" height="16" fill="#8a6a4f"/></g></svg>`;
+}
+
+/* ---------- GROUP ---------- */
+function vGroup(){
+  const g=G(V.gid);if(!g)return go({view:'home'});
+  if(V.tab==='chat')S.unread[g.id]=0;
+  renderNav();
+  hdr(`${g.emoji} ${esc(g.name)}`,`${g.members.length+1} miembros`,back('home'),`<button class="iconbtn" onclick="sheetMembers('${g.id}')">👥</button>`);
+  const gt=S.tasks.filter(t=>t.group===g.id&&t.status!=='done').length;
+  $('tabsSlot').innerHTML=`<div class="tabs">${[['chat','💬 Chat'],['voz','🔊 Voz'],['tareas',`✅ Tareas${gt?' ('+gt+')':''}`]].map(([k,l])=>`<button class="${V.tab===k?'on':''}" onclick="go({tab:'${k}'})">${l}</button>`).join('')}</div>`;
+  if(V.tab==='chat'){
+    $('main').innerHTML=`<div class="chat">${g.messages.map(m=>msgHTML(m,true)).join('')||'<div class="empty">Escribí el primer mensaje 👋</div>'}</div>`;
+    $('extra').innerHTML=composer(`sendGroup('${g.id}')`);$('nav').style.display='none';scrollEnd();
+  }else{
+    $('nav').style.display='';
+    if(V.tab==='voz')vVoice(g);
+    else{
+      const list=S.tasks.filter(t=>t.group===g.id);
+      $('main').innerHTML=(list.length?list.map(taskCard).join(''):'<div class="empty">No hay tareas en este grupo</div>');
+      $('extra').innerHTML=`<button class="fab" onclick="sheetTask('${g.id}')">＋</button>`;
+    }
+  }
+}
+function msgHTML(m,showWho){
+  const me=m.from==='me',c=C(m.from);
+  return `<div class="msg ${me?'me':''} ${m.task?'task':''}">${showWho&&!me?`<div class="who" style="color:${c.color}">${esc(c.name)}</div>`:''}${m.task?'📌 ':''}${esc(m.text)}<div class="tm">${hhmm(m.t)}</div></div>`;
+}
+const composer=fn=>`<div class="composer"><input id="inp" placeholder="Escribí un mensaje…" onkeydown="if(event.key==='Enter')${fn}"><button class="send" onclick="${fn}">➤</button></div>`;
+const scrollEnd=()=>setTimeout(()=>{$('main').scrollTop=1e9},0);
+function sendGroup(gid){
+  const v=$('inp').value.trim();if(!v)return;const g=G(gid);
+  g.messages.push({id:uid(),from:'me',text:v,t:now()});render();$('inp').focus();
+  setTimeout(()=>{const who=g.members[Math.floor(Math.random()*g.members.length)];if(!who)return;
+    g.messages.push({id:uid(),from:who,text:pick(['Dale 👍','Buenísimo','Jaja sí','Ahí lo veo','Perfecto, gracias!','👌']),t:now()});
+    if(!(V.view==='group'&&V.gid===gid&&V.tab==='chat'))S.unread[gid]=(S.unread[gid]||0)+1;render()},1800);
+}
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+
+/* ---------- VOICE ---------- */
+function vVoice(g){
+  const inCh=S.voice&&S.voice.gid===g.id;
+  let html='';
+  if(inCh){
+    const ch=g.voice.find(v=>v.id===S.voice.vid);
+    const ppl=['me',...ch.people];
+    html+=`<div class="card" style="text-align:center"><div class="sub" style="font-weight:800;color:var(--voice)">🔊 Conectado a ${esc(ch.name)}</div>
+      <div class="stage">${ppl.map(p=>`<div class="tile">${av(p,'spk')}<small>${p==='me'?(S.muted?'🔇 ':'')+'Vos':esc(C(p).name.split(' ')[0])}</small></div>`).join('')}</div>
+      <div class="vctl"><button class="${S.muted?'muted':''}" onclick="S.muted=!S.muted;render()">${S.muted?'🔇':'🎙️'}</button><button onclick="inviteVoice()">➕</button><button class="hang" onclick="leaveVoice()">📞</button></div>
+      <div class="note">Prototipo: el audio está simulado (el visor no permite usar el micrófono). En la app real esto va con WebRTC.</div></div>
+      <div class="section-t">Otros canales</div>`;
+  }
+  html+=g.voice.filter(v=>!inCh||v.id!==S.voice.vid).map(v=>`<div class="vch" onclick="joinVoice('${g.id}','${v.id}')"><div class="ic">🔊</div><div style="flex:1"><b>${esc(v.name)}</b><div class="sub">${v.people.length?v.people.length+' en la sala':'Vacío — tocá para entrar'}</div></div><div class="mini-avs">${v.people.slice(0,4).map(p=>av(p)).join('')}</div></div>`).join('');
+  html+=`<button class="btn sec" style="margin-top:6px" onclick="newVoice('${g.id}')">＋ Crear canal de voz</button>`;
+  $('main').innerHTML=html;
+}
+function joinVoice(gid,vid){S.voice={gid,vid};S.muted=false;toast('🔊 Entraste al canal');go({view:'group',gid,tab:'voz'})}
+function leaveVoice(){S.voice=null;toast('Saliste del canal de voz');render()}
+function inviteVoice(){const g=G(S.voice.gid),ch=g.voice.find(v=>v.id===S.voice.vid);const free=g.members.filter(m=>!ch.people.includes(m));if(!free.length)return toast('Ya están todos 🙌');const p=pick(free);toast(`Invitaste a ${C(p).name}…`);setTimeout(()=>{ch.people.push(p);toast(`${C(p).name} se unió 🎧`);render()},1500)}
+function newVoice(gid){openSheet(`<h2>Nuevo canal de voz</h2><label class="l">Nombre</label><input class="in" id="vn" placeholder="Ej: Reunión semanal"><div style="height:14px"></div><button class="btn" onclick="const n=$('vn').value.trim()||'Canal';G('${gid}').voice.push({id:uid(),name:n,people:[]});closeSheet();render()">Crear</button>`)}
+function renderVoiceBar(){
+  $('app').classList.remove('has-vb');
+  if(!S.voice)return;if(V.view==='group'&&V.gid===S.voice.gid&&V.tab==='voz')return;
+  if(V.view==='group'&&V.tab==='chat'||V.view==='dm')return;
+  const g=G(S.voice.gid);if(!g){S.voice=null;return}const ch=g.voice.find(v=>v.id===S.voice.vid);
+  $('app').classList.add('has-vb');
+  $('extra').insertAdjacentHTML('beforeend',`<div class="voicebar" onclick="go({view:'group',gid:'${g.id}',tab:'voz'})"><span class="lv"></span>${esc(ch.name)} · ${g.emoji} ${esc(g.name)}<button onclick="event.stopPropagation();leaveVoice()">Salir</button></div>`);
+}
+setInterval(()=>{document.querySelectorAll('.av.spk').forEach(e=>e.classList.toggle('talk',Math.random()<.35&&!(S.muted&&e===document.querySelector('.av.spk'))))},700);
+
+/* ---------- DIRECT ---------- */
+function vChats(){
+  hdr('Mensajes directos','Chats uno a uno','',`<button class="iconbtn" onclick="sheetNewDM()">✏️</button>`);
+  const ids=Object.keys(S.dms).sort((a,b)=>last(S.dms[b])-last(S.dms[a]));
+  $('main').innerHTML=ids.length?`<div class="card">${ids.map(id=>{const m=S.dms[id].at(-1),un=S.unread['dm:'+id]||0;return `<div class="row" onclick="go({view:'dm',dm:'${id}'})">${av(id)}<div class="t"><b>${esc(C(id).name)}</b><small>${m?(m.from==='me'?'Vos: ':'')+esc(m.text):'Nuevo chat'}</small></div>${un?`<span class="badge" style="position:static">${un}</span>`:`<small class="sub">${m?hhmm(m.t):''}</small>`}</div>`}).join('')}</div>`:'<div class="empty">Sin chats todavía. Tocá ✏️ para empezar.</div>';
+}
+const last=a=>a.length?a.at(-1).t:0;
+function vDM(){
+  const id=V.dm;S.unread['dm:'+id]=0;renderNav();const c=C(id);
+  hdr(esc(c.name),esc(c.phone||''),back('chats'),`<button class="iconbtn" onclick="toast('📞 Llamada de voz simulada con ${esc(c.name)}')">📞</button>`);
+  $('main').innerHTML=`<div class="chat" style="padding-top:6px">${(S.dms[id]||[]).map(m=>msgHTML(m,false)).join('')}</div>`;
+  $('extra').innerHTML=composer(`sendDM('${id}')`);$('nav').style.display='none';scrollEnd();
+}
+function sendDM(id){
+  const v=$('inp').value.trim();if(!v)return;(S.dms[id]=S.dms[id]||[]).push({id:uid(),from:'me',text:v,t:now()});render();$('inp').focus();
+  setTimeout(()=>{S.dms[id].push({id:uid(),from:id,text:pick(['Dale!','Ok 👍','Ahora te respondo','Jaja','Genial, gracias']),t:now()});if(!(V.view==='dm'&&V.dm===id))S.unread['dm:'+id]=(S.unread['dm:'+id]||0)+1;render()},2000);
+}
+function sheetNewDM(){openSheet(`<h2>Nuevo chat</h2><p class="h">Elegí un contacto</p><div class="card" style="margin-top:10px">${S.contacts.map(c=>`<div class="row" onclick="S.dms['${c.id}']=S.dms['${c.id}']||[];closeSheet();go({view:'dm',dm:'${c.id}'})">${av(c.id)}<div class="t"><b>${esc(c.name)}</b><small>${esc(c.phone)}</small></div></div>`).join('')}</div>`)}
+
+/* ---------- TASKS ---------- */
+function statusOf(t){if(t.status==='done')return['done','Hecha'];if(t.due&&t.due<todayISO())return['late','Vencida'];return t.status==='prog'?['prog','En curso']:['pend','Pendiente']}
+function taskCard(t){
+  const [k,l]=statusOf(t),g=G(t.group),mine=t.to==='me';
+  return `<div class="task ${t.status==='done'?'done':''}"><div class="top"><div class="chk ${t.status==='done'?'on':''}" onclick="toggleTask('${t.id}')">${t.status==='done'?'✓':''}</div>
+  <div style="flex:1;min-width:0"><b>${esc(t.title)}</b>${t.desc?`<div class="sub" style="margin-top:2px">${esc(t.desc)}</div>`:''}
+  <div class="meta"><span class="pill p-${k}">${l}</span>${mine?`de <b style="display:inline;font-size:12px;color:var(--ink)">${esc(C(t.from).name)}</b>`:`para <b style="display:inline;font-size:12px;color:var(--ink)">${esc(C(t.to).name)}</b>`}${g?` · ${g.emoji} ${esc(g.name)}`:''}${t.due?` · 📅 ${dayStr(t.due)}`:''}</div>
+  ${t.status!=='done'?`<div class="acts">${mine&&t.status==='pend'?`<button onclick="setTask('${t.id}','prog')">▶ Empezar</button>`:''}${mine?`<button onclick="setTask('${t.id}','done')">✓ Terminar</button>`:`<button onclick="nudge('${t.id}')">🔔 Recordar</button>`}</div>`:''}
+  </div></div></div>`;
+}
+function toggleTask(id){const t=S.tasks.find(x=>x.id===id);t.status=t.status==='done'?'pend':'done';if(t.status==='done')notifyDone(t);render()}
+function setTask(id,s){const t=S.tasks.find(x=>x.id===id);t.status=s;if(s==='done')notifyDone(t);toast(s==='done'?'✅ Tarea terminada':'▶ Tarea en curso');render()}
+function notifyDone(t){const g=G(t.group);if(g&&t.to==='me')g.messages.push({id:uid(),from:'me',text:`Terminé: "${t.title}"`,t:now(),task:1})}
+function nudge(id){const t=S.tasks.find(x=>x.id===id);toast(`🔔 Le recordaste a ${C(t.to).name}`)}
+function vTasks(){
+  hdr('Tareas','Lo que te delegaron y lo que delegaste');
+  const mine=S.tasks.filter(t=>t.to==='me'),dele=S.tasks.filter(t=>t.from==='me');
+  const late=mine.filter(t=>statusOf(t)[0]==='late').length;
+  const F=[['mine','Para mí'],['delegated','Delegué'],['late','Vencidas'],['done','Hechas']];
+  let list={mine:mine.filter(t=>t.status!=='done'),delegated:dele,late:S.tasks.filter(t=>statusOf(t)[0]==='late'),done:S.tasks.filter(t=>t.status==='done')}[V.taskFilter];
+  list=list.slice().sort((a,b)=>(a.due||'9').localeCompare(b.due||'9'));
+  $('main').innerHTML=`<div class="stats"><div class="stat"><b>${mine.filter(t=>t.status!=='done').length}</b><small>Pendientes</small></div><div class="stat"><b style="color:var(--danger)">${late}</b><small>Vencidas</small></div><div class="stat"><b style="color:var(--ok)">${mine.filter(t=>t.status==='done').length}</b><small>Hechas</small></div></div>
+  <div class="section-t"></div><div class="filters">${F.map(([k,l])=>`<button class="${V.taskFilter===k?'on':''}" onclick="go({taskFilter:'${k}'})">${l}</button>`).join('')}</div>
+  ${list.length?list.map(taskCard).join(''):'<div class="empty">Nada por acá 🙌</div>'}`;
+  $('extra').innerHTML=`<button class="fab" onclick="sheetTask()">＋</button>`;
+}
+function sheetTask(gid){
+  const g0=gid||S.groups[0]?.id;
+  openSheet(`<h2>Delegar tarea</h2><p class="h">Se avisa en el chat del grupo</p>
+  <label class="l">Tarea</label><input class="in" id="tt" placeholder="Ej: Mandar el informe">
+  <label class="l">Detalle</label><input class="in" id="td" placeholder="Opcional">
+  <label class="l">Grupo</label><select id="tg" onchange="fillAssignees()">${S.groups.map(g=>`<option value="${g.id}" ${g.id===g0?'selected':''}>${g.emoji} ${esc(g.name)}</option>`).join('')}</select>
+  <label class="l">Asignar a</label><select id="ta"></select>
+  <label class="l">Vence</label><input class="in" type="date" id="tdue" value="${todayISO(1)}">
+  <div style="height:16px"></div><button class="btn" onclick="createTask()">Delegar</button>`);
+  fillAssignees();
+}
+function fillAssignees(){const g=G($('tg').value);$('ta').innerHTML=`<option value="me">Yo mismo/a</option>`+g.members.map(m=>`<option value="${m}">${esc(C(m).name)}</option>`).join('')}
+function createTask(){
+  const title=$('tt').value.trim();if(!title)return toast('Poné un nombre a la tarea');
+  const t={id:uid(),title,desc:$('td').value.trim(),from:'me',to:$('ta').value,group:$('tg').value,due:$('tdue').value,status:'pend'};
+  S.tasks.push(t);G(t.group).messages.push({id:uid(),from:'me',text:`Nueva tarea para ${t.to==='me'?'mí':C(t.to).name}: "${title}"${t.due?' · vence '+dayStr(t.due):''}`,t:now(),task:1});
+  closeSheet();toast('📌 Tarea delegada');render();
+}
+
+/* ---------- CONTACTS / IMPORT ---------- */
+function vContacts(){
+  hdr('Contactos',`${S.contacts.length} importados`,'',`<button class="iconbtn" onclick="sheetImport()">⬇️</button>`);
+  $('main').innerHTML=`<button class="btn" onclick="sheetImport()">⬇️ Importar números</button>
+  <div class="section-t">Tus contactos</div>
+  <div class="card">${S.contacts.map(c=>`<div class="row" onclick="S.dms['${c.id}']=S.dms['${c.id}']||[];go({view:'dm',dm:'${c.id}'})">${av(c.id)}<div class="t"><b>${esc(c.name)}</b><small>${esc(c.phone)} · ${S.groups.filter(g=>g.members.includes(c.id)).map(g=>g.emoji).join(' ')||'sin grupo'}</small></div><span>💬</span></div>`).join('')||'<div class="empty">Importá tus números para empezar</div>'}</div>
+  <div style="height:12px"></div><button class="btn sec" onclick="if(window._rc){S=seed();render();toast('Demo reiniciada')}else{window._rc=1;toast('Tocá de nuevo para reiniciar la demo')}">↺ Reiniciar demo</button>`;
+}
+function sheetImport(){
+  openSheet(`<h2>Importar números</h2><p class="h">Pegá un número por línea (con o sin nombre) o subí un archivo .vcf / .csv exportado del teléfono.</p>
+  <label class="l">Pegar</label><textarea id="imp" placeholder="Ana López, +54 9 11 4444-1111&#10;+54 9 351 555-2222&#10;Pedro; 1144443333"></textarea>
+  <label class="l">O subir archivo</label><input class="in" type="file" id="impf" accept=".vcf,.csv,.txt" onchange="readImp(this)">
+  <label class="l">Crear grupo con ellos (opcional)</label><input class="in" id="impg" placeholder="Nombre del grupo">
+  <div style="height:16px"></div><button class="btn" onclick="doImport()">Importar</button>`);
+}
+function readImp(inp){const f=inp.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{$('imp').value=parseFile(r.result,f.name).map(x=>`${x.name}, ${x.phone}`).join('\n');toast('Archivo leído, revisá y tocá Importar')};r.readAsText(f)}
+function parseFile(txt,name){
+  if(/BEGIN:VCARD/i.test(txt)){return txt.split(/END:VCARD/i).map(b=>{const fn=(b.match(/^FN[^:]*:(.+)$/mi)||[])[1],tel=(b.match(/^TEL[^:]*:(.+)$/mi)||[])[1];return tel?{name:(fn||tel).trim(),phone:tel.trim()}:null}).filter(Boolean)}
+  return parseLines(txt);
+}
+function parseLines(txt){
+  return txt.split(/\n/).map(l=>l.trim()).filter(Boolean).map(l=>{const m=l.match(/(\+?[\d][\d\s\-().]{6,})/);if(!m)return null;const phone=m[1].trim();let name=l.replace(m[1],'').replace(/[,;\t]+/g,' ').trim();return{name:name||phone,phone}}).filter(Boolean);
+}
+function doImport(){
+  const list=parseLines($('imp').value);if(!list.length)return toast('No encontré números válidos');
+  const norm=p=>p.replace(/\D/g,'');let added=[];
+  list.forEach(x=>{if(S.contacts.some(c=>norm(c.phone)===norm(x.phone)))return;const c={id:'c'+uid(),name:x.name,phone:x.phone,color:COLORS[S.contacts.length%COLORS.length]};S.contacts.push(c);added.push(c.id)});
+  const gn=$('impg').value.trim();
+  if(gn&&added.length){S.groups.push({id:'g'+uid(),name:gn,emoji:pick(EMOJIS),bg:pick(BG),members:added,voice:[{id:uid(),name:'General',people:[]}],messages:[]})}
+  closeSheet();toast(`✅ ${added.length} contacto${added.length!==1?'s':''} nuevo${added.length!==1?'s':''}${gn&&added.length?' y grupo creado':''}`);render();
+}
+
+/* ---------- GROUP SHEETS ---------- */
+let selEmoji='🏠';
+function sheetGroup(){
+  selEmoji=pick(EMOJIS);
+  openSheet(`<h2>Nuevo grupo</h2><p class="h">Aparece como una burbuja alrededor de tu casita</p>
+  <label class="l">Nombre</label><input class="in" id="gn" placeholder="Ej: Amigos del club">
+  <label class="l">Ícono</label><div class="emojis" id="em">${EMOJIS.map(e=>`<button class="${e===selEmoji?'on':''}" onclick="selEmoji='${e}';document.querySelectorAll('#em button').forEach(b=>b.classList.toggle('on',b.textContent==='${e}'))">${e}</button>`).join('')}</div>
+  <label class="l">Miembros</label><div class="pick">${S.contacts.map(c=>`<label><input type="checkbox" value="${c.id}">${esc(c.name)}</label>`).join('')}</div>
+  <div style="height:16px"></div><button class="btn" onclick="createGroup()">Crear grupo</button>`);
+}
+function createGroup(){
+  const n=$('gn').value.trim();if(!n)return toast('Ponele nombre al grupo');
+  const m=[...document.querySelectorAll('.pick input:checked')].map(i=>i.value);
+  const g={id:'g'+uid(),name:n,emoji:selEmoji,bg:pick(BG),members:m,voice:[{id:uid(),name:'General',people:[]}],messages:[]};
+  S.groups.push(g);closeSheet();toast('Grupo creado 🎉');render();
+}
+function sheetMembers(gid){
+  const g=G(gid);
+  openSheet(`<h2>${g.emoji} ${esc(g.name)}</h2><p class="h">Miembros del grupo</p><div class="card" style="margin-top:10px"><div class="row">${av('me')}<div class="t"><b>Vos</b><small>Admin</small></div></div>${g.members.map(id=>`<div class="row" onclick="S.dms['${id}']=S.dms['${id}']||[];closeSheet();go({view:'dm',dm:'${id}'})">${av(id)}<div class="t"><b>${esc(C(id).name)}</b><small>${esc(C(id).phone)}</small></div><span>💬</span></div>`).join('')}</div>
+  <label class="l">Agregar</label><div class="pick">${S.contacts.filter(c=>!g.members.includes(c.id)).map(c=>`<label><input type="checkbox" value="${c.id}">${esc(c.name)}</label>`).join('')||'<span class="sub">Todos ya están en el grupo</span>'}</div>
+  <div style="height:14px"></div><button class="btn" onclick="document.querySelectorAll('.pick input:checked').forEach(i=>G('${gid}').members.push(i.value));closeSheet();render()">Guardar</button>
+  <div style="height:8px"></div><button class="btn sec" style="color:var(--danger)" onclick="S.groups=S.groups.filter(x=>x.id!=='${gid}');if(S.voice&&S.voice.gid==='${gid}')S.voice=null;closeSheet();go({view:'home'})">Eliminar grupo</button>`);
+}
+
+/* ---------- UI helpers ---------- */
+function openSheet(h){closeSheet();const d=document.createElement('div');d.className='sheet-bg';d.id='sheet';d.innerHTML=`<div class="sheet">${h}</div>`;d.onclick=e=>{if(e.target===d)closeSheet()};$('app').appendChild(d)}
+function closeSheet(){$('sheet')?.remove()}
+let tt;function toast(m,fn){$('toast')?.remove();const d=document.createElement('div');d.className='toast';d.id='toast';d.textContent=m;if(fn)d.onclick=()=>{fn();d.remove()};$('app').appendChild(d);clearTimeout(tt);tt=setTimeout(()=>d.remove(),2600)}
+
+/* Simulated incoming activity */
+setInterval(()=>{
+  if($('sheet'))return;
+  const g=pick(S.groups);if(!g||!g.members.length)return;
+  if(V.view==='group'&&V.gid===g.id&&V.tab==='chat')return;
+  const who=pick(g.members);
+  g.messages.push({id:uid(),from:who,text:pick(['¿Alguien vio lo que mandé?','Les paso el link ahora','Hoy no llego 😅','Buenísimo eso','¿Hablamos un rato en voz?','Listo, ya está']),t:now()});
+  S.unread[g.id]=(S.unread[g.id]||0)+1;
+  toast(`${g.emoji} ${C(who).name.split(' ')[0]} en ${g.name}`,()=>go({view:'group',gid:g.id,tab:'chat'}));
+  render();
+},28000);
+
+render();
+if('serviceWorker' in navigator){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{})})}
+</script>
+</body>
+</html>
