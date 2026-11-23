@@ -200,8 +200,13 @@ function App() {
     let assigneeGroupId = null;
     let conversationId = null;
 
+    if (!taskAssignee && !(taskTarget === 'group' && selectedGroup)) {
+      setError(taskTarget === 'group' ? 'Elige un grupo' : 'Elige una persona');
+      return;
+    }
+
     if (taskTarget === 'group') {
-      assigneeGroupId = taskAssignee || (selectedGroup?.id || groups[0]?.id);
+      assigneeGroupId = taskAssignee || selectedGroup.id;
       const group = groups.find(item => item.id === assigneeGroupId);
       const conversation = conversations.find(
         item => item.tipo === 'group' && item.group_id === assigneeGroupId
@@ -226,9 +231,10 @@ function App() {
       body: JSON.stringify({
         titulo: taskTitle,
         detalle: taskDetail,
-        due_date: taskDue || null,
-        assignee_user_id: assigneeUserId,
-        assignee_group_id: assigneeGroupId,
+        // Los campos sin valor no se envian: el servidor no acepta null.
+        due_date: taskDue || undefined,
+        assignee_user_id: assigneeUserId || undefined,
+        assignee_group_id: assigneeGroupId || undefined,
         conversation_id: conversationId
       })
     });
@@ -237,7 +243,9 @@ function App() {
     setTaskTitle('');
     setTaskDetail('');
     setTaskDue('');
+    setError('');
     await loadData();
+    if (chat) await openChat(chat);
   }
 
   async function takeTask(taskId) {
