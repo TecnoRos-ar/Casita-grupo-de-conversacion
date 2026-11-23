@@ -68,6 +68,11 @@ async function take(taskId, userId) {
        VALUES ($1, $2, 'taken', 'in_progress')`,
       [taskId, userId]
     );
+    await pool.query(
+      `INSERT INTO messages (conversation_id, sender_id, texto, task_id)
+       VALUES ($1, $2, 'Tarea tomada', $3)`,
+      [result.rows[0].conversation_id, userId, taskId]
+    );
   }
   return result.rows[0] || null;
 }
@@ -89,8 +94,8 @@ async function updateStatus(taskId, userId, estado) {
     await pool.query(
       `INSERT INTO messages (conversation_id, sender_id, texto, task_id)
        SELECT conversation_id, $2,
-              CASE WHEN $3 = 'done'
-                   THEN 'Tarea terminada'
+              CASE WHEN $3 = 'done' THEN 'Tarea terminada'
+                   WHEN $3 = 'pending' THEN 'Tarea pendiente de nuevo'
                    ELSE 'Tarea en curso'
               END,
               id
