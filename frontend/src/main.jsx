@@ -512,10 +512,11 @@ function App() {
               const telefono = window.prompt('Numero de telefono');
               if (!telefono) return;
               const nombre = window.prompt('Nombre') || telefono;
-              await request('/contacts/import', {
+              const result = await request('/contacts/import', {
                 method: 'POST',
                 body: JSON.stringify({ contacts: [{ nombre, telefono }] })
               });
+              setError(result.skipped.map(item => `No se importo "${item.telefono}": ${item.motivo}`).join('. '));
               await loadData();
             }}>Importar contacto</button>
             <div className="list">
