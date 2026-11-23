@@ -20,6 +20,10 @@ async function create(data) {
        VALUES ('group', $1)`,
       [group.rows[0].id]
     );
+    await client.query(
+      `INSERT INTO voice_channels (group_id, nombre) VALUES ($1, 'Sala general')`,
+      [group.rows[0].id]
+    );
     await client.query('COMMIT');
     return group.rows[0];
   } catch (error) {
@@ -79,6 +83,13 @@ async function removeMember(groupId, userId) {
     );
     if (admins.rows[0].total === 1) return 'last_admin';
   }
+  await pool.query(
+    `DELETE FROM voice_participants
+     WHERE user_id = $2 AND voice_channel_id IN (
+       SELECT id FROM voice_channels WHERE group_id = $1
+     )`,
+    [groupId, userId]
+  );
   const result = await pool.query(
     'DELETE FROM group_members WHERE group_id = $1 AND user_id = $2 RETURNING *',
     [groupId, userId]
