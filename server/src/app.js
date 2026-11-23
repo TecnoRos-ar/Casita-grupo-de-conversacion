@@ -2,8 +2,8 @@ const fastify = require('fastify');
 const cors = require('@fastify/cors');
 const pool = require('./config/database');
 
-async function buildApp() {
-  const app = fastify({ logger: true });
+async function buildApp(options = {}) {
+  const app = fastify({ logger: true, ...options });
   await app.register(cors, { origin: true });
 
   async function health() {
