@@ -101,6 +101,7 @@ function App() {
   const [conversations, setConversations] = useState([]);
   const [selectedGroup, setSelectedGroup] = useState(null);
   const [groupTab, setGroupTab] = useState('chat');
+  const [chat, setChat] = useState(null);
   const [messages, setMessages] = useState([]);
   const [messageText, setMessageText] = useState('');
   const [voiceChannels, setVoiceChannels] = useState([]);
@@ -124,6 +125,7 @@ function App() {
     setTasks(taskData);
     setContacts(contactData);
     setConversations(conversationData);
+    return conversationData;
   }
 
   useEffect(() => {
@@ -149,17 +151,21 @@ function App() {
     loadData().catch(cause => setError(cause.message));
   }, [profile]);
 
-  async function openGroup(group) {
+  async function openGroup(group, list = conversations) {
     setSelectedGroup(group);
     setScreen('group');
     setGroupTab('chat');
-    await loadGroupChat(group);
+    await openChat(list.find(item => item.tipo === 'group' && item.group_id === group.id));
   }
 
-  async function loadGroupChat(group) {
-    const conversation = conversations.find(
-      item => item.tipo === 'group' && item.group_id === group.id
-    );
+  async function openDirect(conversation) {
+    setSelectedGroup(null);
+    setScreen('chat');
+    await openChat(conversation);
+  }
+
+  async function openChat(conversation) {
+    setChat(conversation || null);
     if (conversation) {
       const data = await request(`/conversations/${conversation.id}/messages`);
       setMessages(data);
@@ -179,11 +185,8 @@ function App() {
 
   async function sendMessage(event) {
     event.preventDefault();
-    if (!selectedGroup || !messageText.trim()) return;
-    const conversation = conversations.find(
-      item => item.tipo === 'group' && item.group_id === selectedGroup.id
-    );
-    if (!conversation) return;
+    const conversation = chat;
+    if (!conversation || !messageText.trim()) return;
     await request(`/conversations/${conversation.id}/messages`, {
       method: 'POST',
       body: JSON.stringify({ texto: messageText.trim() })
@@ -295,8 +298,36 @@ function App() {
     : screen === 'tasks' ? 'Tareas'
     : screen === 'contacts' ? 'Contactos'
     : screen === 'direct' ? 'Mensajes directos'
+    : screen === 'chat' ? chat?.other_nombre || 'Chat'
     : screen === 'group' ? `${selectedGroup?.emoji || ''} ${selectedGroup?.nombre || 'Grupo'}`
     : 'Grupos';
+
+  const chatPanel = (
+    <div className="chat-panel">
+      <div className="chat-messages">
+        {messages.map(message => (
+          <article
+            className={`message ${message.sender_id === profile.id ? 'mine' : ''}`}
+            key={message.id}
+          >
+            {message.sender_id !== profile.id && (
+              <small>{message.sender_nombre}</small>
+            )}
+            <span>{message.texto}</span>
+          </article>
+        ))}
+        {!messages.length && <p className="empty">Escribi el primer mensaje.</p>}
+      </div>
+      <form className="composer" onSubmit={sendMessage}>
+        <input
+          value={messageText}
+          onChange={event => setMessageText(event.target.value)}
+          placeholder="Escribir mensaje"
+        />
+        <button type="submit">➤</button>
+      </form>
+    </div>
+  );
 
   return (
     <div className="app">
@@ -377,32 +408,7 @@ function App() {
               ))}
             </div>
 
-            {groupTab === 'chat' && (
-              <div className="chat-panel">
-                <div className="chat-messages">
-                  {messages.map(message => (
-                    <article
-                      className={`message ${message.sender_id === profile.id ? 'mine' : ''}`}
-                      key={message.id}
-                    >
-                      {message.sender_id !== profile.id && (
-                        <small>{message.sender_nombre}</small>
-                      )}
-                      <span>{message.texto}</span>
-                    </article>
-                  ))}
-                  {!messages.length && <p className="empty">Escribi el primer mensaje.</p>}
-                </div>
-                <form className="composer" onSubmit={sendMessage}>
-                  <input
-                    value={messageText}
-                    onChange={event => setMessageText(event.target.value)}
-                    placeholder="Escribir mensaje"
-                  />
-                  <button type="submit">➤</button>
-                </form>
-              </div>
-            )}
+            {groupTab === 'chat' && chatPanel}
 
             {groupTab === 'voz' && (
               <div className="voice-panel">
@@ -475,14 +481,16 @@ function App() {
             }}>Nuevo chat</button>
             <div className="list">
               {conversations.filter(item => item.tipo === 'direct').map(conversation => (
-                <article className="card" key={conversation.id}>
-                  <span className="avatar">C</span>
-                  <div><strong>Conversacion directa</strong><small>Chat privado</small></div>
+                <article className="card" key={conversation.id} onClick={() => openDirect(conversation)}>
+                  <span className="avatar">{(conversation.other_nombre || 'C').slice(0, 1).toUpperCase()}</span>
+                  <div><strong>{conversation.other_nombre || 'Conversacion directa'}</strong><small>Chat privado</small></div>
                 </article>
               ))}
             </div>
           </section>
         )}
+
+        {screen === 'chat' && <section className="group-detail">{chatPanel}</section>}
 
         {screen === 'contacts' && (
           <section>
@@ -598,7 +606,7 @@ function App() {
 
       <nav>
         <button className={screen === 'home' ? 'active' : ''} onClick={() => { setSelectedGroup(null); setScreen('home'); }}>⌂<span>Casita</span></button>
-        <button className={screen === 'direct' ? 'active' : ''} onClick={() => setScreen('direct')}>○<span>Directos</span></button>
+        <button className={screen === 'direct' || screen === 'chat' ? 'active' : ''} onClick={() => setScreen('direct')}>○<span>Directos</span></button>
         <button className={screen === 'tasks' ? 'active' : ''} onClick={() => setScreen('tasks')}>✓<span>Tareas</span></button>
         <button className={screen === 'contacts' ? 'active' : ''} onClick={() => setScreen('contacts')}>♟<span>Contactos</span></button>
       </nav>
