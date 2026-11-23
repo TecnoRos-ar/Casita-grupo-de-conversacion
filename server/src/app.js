@@ -8,6 +8,8 @@ async function buildApp(options = {}) {
 
   // Errores de PostgreSQL que son culpa del pedido: se responden como 4xx con un mensaje.
   const databaseErrors = {
+    '22P02': [400, 'Identificador invalido'],
+    23503: [404, 'El usuario o el recurso indicado no existe'],
     23505: [409, 'Ya existe un registro con esos datos']
   };
   app.setErrorHandler((error, request, reply) => {
