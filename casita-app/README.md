@@ -55,7 +55,7 @@ python3 -m http.server 8000
 
 | Parte | Servicio sugerido (plan gratis) |
 |---|---|
-| Usuarios, base de datos y chat en tiempo real | Supabase (plan Free) |
+| Usuarios, PostgreSQL y chat en tiempo real | Node.js + Fastify + PostgreSQL (Docker local) |
 | Canales de voz reales (WebRTC) | LiveKit Cloud (plan Build) |
 | Login | Con Google o email (el login por SMS cobra cada mensaje) |
 | Hosting | GitHub Pages, Vercel o Netlify |

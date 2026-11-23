@@ -1,0 +1,35 @@
+Etapa 1 — Usuarios y contactos
+	Backend
+
+	Crear la API y un entorno local.
+		*Implementar registro e inicio de sesión con Google y link mágico por email.
+		*Crear el perfil con nombre, teléfono, color y avatar.
+		*Crear sesiones seguras mediante cookies HTTP-only.
+		* PostgreSQL
+
+	Crear el script SQL de profiles y contacts.
+		* Normalizar teléfonos para vinculaciones.
+		* Añadir índices y restricciones.
+		* Implementar autorización para que cada usuario acceda solo a sus datos.
+		* Importación de contactos
+
+	Pegar una lista: Nombre, número, un contacto por línea.
+		* Subir archivos .vcf y .csv.
+		* Buscar coincidencias por teléfono.
+		* Vincular automáticamente las cuentas existentes mediante linked_user_id.
+		* Generar un link de invitación para cuentas todavía inexistentes.
+		* Integración inicial del frontend
+
+	Sustituir el usuario fijo del prototipo por el usuario autenticado.
+		* Guardar el perfil desde la API.
+		* Mostrar contactos reales en lugar de los contactos simulados.
+		* Mantener el almacenamiento local solo como respaldo temporal.
+		* Entregables de esta etapa
+
+	API y perfil funcionando.
+		* Login real con Google y email.
+		* Importación y vinculación de contactos.
+		* Script SQL.
+		* Archivo de variables de entorno.
+README para ejecutar todo localmente.
+El siguiente paso será elegir el proveedor concreto de PostgreSQL y comenzar con la estructura del servidor.
