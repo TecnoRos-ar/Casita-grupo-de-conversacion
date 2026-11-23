@@ -9,7 +9,8 @@ async function request(path, options = {}) {
   const response = await fetch(`${API}${path}`, {
     ...options,
     headers: {
-      'Content-Type': 'application/json',
+      // Sin cuerpo no se anuncia JSON: el servidor rechaza un cuerpo JSON vacio.
+      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
       ...(userId ? { 'x-user-id': userId } : {}),
       ...options.headers
     }
