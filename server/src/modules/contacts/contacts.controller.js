@@ -1,8 +1,8 @@
 const service = require('./contacts.service');
 
 async function importContacts(request, reply) {
-  const contacts = await service.importContacts(request.user.id, request.body.contacts);
-  return reply.code(201).send({ imported: contacts.length, contacts });
+  const { contacts, skipped } = await service.importContacts(request.user.id, request.body.contacts);
+  return reply.code(201).send({ imported: contacts.length, contacts, skipped });
 }
 
 async function list(request) {
