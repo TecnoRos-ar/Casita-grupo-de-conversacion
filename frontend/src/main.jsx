@@ -269,6 +269,17 @@ function App() {
     setError('');
   }
 
+  async function createGroup() {
+    const nombre = window.prompt('Nombre del grupo');
+    if (!nombre) return;
+    const emoji = window.prompt('Emoji', '🏠') || '🏠';
+    const group = await request('/groups', {
+      method: 'POST',
+      body: JSON.stringify({ nombre, emoji })
+    });
+    await openGroup(group, await loadData());
+  }
+
   function logout() {
     localStorage.removeItem('casita_user_id');
     setProfile(null);
@@ -344,10 +355,14 @@ function App() {
       <main>
         {error && <p className="error" role="alert" onClick={() => setError('')}>{error}</p>}
         {screen === 'home' && (
+          <button className="primary compact" onClick={createGroup}>Crear grupo</button>
+        )}
+        {screen === 'home' && (
           <section className="house">
             <div className="center-house">
               <div className="house-mark">⌂</div>
               <strong>{profile.nombre}</strong>
+              {!groups.length && <small>Todavia no tienes grupos</small>}
             </div>
             <div className="orbits">
               {groups.map((group, index) => (
@@ -366,17 +381,7 @@ function App() {
 
         {screen === 'groups' && (
           <section>
-            <button className="primary compact" onClick={async () => {
-              const nombre = window.prompt('Nombre del grupo');
-              if (!nombre) return;
-              const emoji = window.prompt('Emoji', '🏠') || '🏠';
-              const group = await request('/groups', {
-                method: 'POST',
-                body: JSON.stringify({ nombre, emoji })
-              });
-              await loadData();
-              await openGroup(group);
-            }}>Crear grupo</button>
+            <button className="primary compact" onClick={createGroup}>Crear grupo</button>
             <div className="list">
               {groups.map(group => (
                 <article className="card group-card" key={group.id} onClick={() => openGroup(group)}>
