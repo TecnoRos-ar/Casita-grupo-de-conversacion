@@ -4,7 +4,7 @@ module.exports = {
       type: 'object',
       required: ['titulo', 'conversation_id'],
       properties: {
-        titulo: { type: 'string', minLength: 1 },
+        titulo: { type: 'string', minLength: 1, pattern: '\\S' },
         detalle: { type: 'string' },
         assignee_user_id: { type: 'string', format: 'uuid' },
         assignee_group_id: { type: 'string', format: 'uuid' },
