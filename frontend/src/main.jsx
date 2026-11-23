@@ -18,7 +18,7 @@ async function request(path, options = {}) {
 
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
-    throw new Error(body.error || `Error ${response.status}`);
+    throw new Error(body.message || body.error || `Error ${response.status}`);
   }
 
   if (response.status === 204) return null;
@@ -135,6 +135,13 @@ function App() {
         setError(cause.message);
         localStorage.removeItem('casita_user_id');
       });
+  }, []);
+
+  // Los botones no capturan sus errores: se muestran todos desde un solo lugar.
+  useEffect(() => {
+    const show = event => setError(event.reason?.message || 'Ocurrio un error');
+    window.addEventListener('unhandledrejection', show);
+    return () => window.removeEventListener('unhandledrejection', show);
   }, []);
 
   useEffect(() => {
@@ -291,12 +298,12 @@ function App() {
           <small>{profile.nombre}</small>
         </div>
         <div className="header-actions">
-          {error && <button className="icon error-icon" onClick={() => setError('')} title={error}>!</button>}
           <button className="icon logout" onClick={logout} title="Cerrar sesion">↪</button>
         </div>
       </header>
 
       <main>
+        {error && <p className="error" role="alert" onClick={() => setError('')}>{error}</p>}
         {screen === 'home' && (
           <section className="house">
             <div className="center-house">
