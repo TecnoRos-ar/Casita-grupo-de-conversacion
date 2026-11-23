@@ -6,6 +6,19 @@ async function buildApp(options = {}) {
   const app = fastify({ logger: true, ...options });
   await app.register(cors, { origin: true });
 
+  // Errores de PostgreSQL que son culpa del pedido: se responden como 4xx con un mensaje.
+  const databaseErrors = {
+    23505: [409, 'Ya existe un registro con esos datos']
+  };
+  app.setErrorHandler((error, request, reply) => {
+    const known = databaseErrors[error.code];
+    if (!known) return reply.send(error);
+    const message = error.constraint === 'profiles_phone_unique'
+      ? 'Ese telefono ya tiene una cuenta'
+      : known[1];
+    return reply.code(known[0]).send({ error: message });
+  });
+
   async function health() {
     await pool.query('SELECT 1');
     return { status: 'ok', database: 'ok' };
