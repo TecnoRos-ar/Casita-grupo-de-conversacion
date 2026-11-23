@@ -21,11 +21,15 @@ async function get(request, reply) {
 
 async function addMember(request, reply) {
   await service.requireAdmin(request.params.id, request.user.id);
-  return reply.code(201).send(await repository.addMember(
+  const member = await repository.addMember(
     request.params.id,
     request.body.user_id,
     request.body.rol || 'member'
-  ));
+  );
+  if (member === 'last_admin') {
+    return reply.code(409).send({ error: 'El grupo no puede quedar sin administrador' });
+  }
+  return reply.code(201).send(member);
 }
 
 async function removeMember(request, reply) {

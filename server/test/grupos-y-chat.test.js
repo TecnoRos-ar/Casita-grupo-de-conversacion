@@ -40,6 +40,9 @@ test('CAS-HAL-14: el grupo no queda sin administrador y un miembro puede salir',
   const unicaAdmin = await call('DELETE', `/groups/${grupo.id}/members/${ana.id}`, { user: ana.id });
   assert.equal(unicaAdmin.status, 409);
   assert.match(unicaAdmin.body.error, /administrador/i);
+  // Tampoco deja de serlo al volver a agregarse como miembro.
+  assert.equal((await call('POST', `/groups/${grupo.id}/members`, { user: ana.id, body: { user_id: ana.id } })).status, 409);
+  assert.equal((await call('POST', `/groups/${grupo.id}/members`, { user: ana.id, body: { user_id: caro.id } })).status, 201);
 
   assert.equal((await call('DELETE', `/groups/${grupo.id}/members/${caro.id}`, { user: beto.id })).status, 403);
   assert.equal((await call('DELETE', `/groups/${grupo.id}/members/${beto.id}`, { user: beto.id })).status, 204);

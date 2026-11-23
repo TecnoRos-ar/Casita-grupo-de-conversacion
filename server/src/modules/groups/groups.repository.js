@@ -58,6 +58,13 @@ async function getForUser(groupId, userId) {
 }
 
 async function addMember(groupId, userId, rol = 'member') {
+  if (rol !== 'admin') {
+    const admins = await pool.query(
+      `SELECT user_id FROM group_members WHERE group_id = $1 AND rol = 'admin'`,
+      [groupId]
+    );
+    if (admins.rowCount === 1 && admins.rows[0].user_id === userId.toLowerCase()) return 'last_admin';
+  }
   const result = await pool.query(
     `INSERT INTO group_members (group_id, user_id, rol)
      VALUES ($1, $2, $3)
