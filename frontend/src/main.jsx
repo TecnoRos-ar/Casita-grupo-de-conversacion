@@ -19,6 +19,7 @@ async function request(path, options = {}) {
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
     if (response.status >= 500) throw new Error('No se pudo completar la accion. Intenta de nuevo.');
+    if (body.code === 'FST_ERR_VALIDATION') throw new Error('Revisa los datos ingresados.');
     throw new Error(body.message || body.error || `Error ${response.status}`);
   }
 
@@ -271,7 +272,7 @@ function App() {
   }
 
   async function createGroup() {
-    const nombre = window.prompt('Nombre del grupo');
+    const nombre = window.prompt('Nombre del grupo')?.trim();
     if (!nombre) return;
     const emoji = window.prompt('Emoji', '🏠') || '🏠';
     const group = await request('/groups', {
