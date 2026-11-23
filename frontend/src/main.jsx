@@ -575,8 +575,8 @@ function App() {
             <input type="date" value={taskDue} onChange={event => setTaskDue(event.target.value)} />
             <label>Asignar a</label>
             <div className="target-options">
-              <button type="button" className={taskTarget === 'group' ? 'active' : ''} onClick={() => setTaskTarget('group')}>Grupo</button>
-              <button type="button" className={taskTarget === 'user' ? 'active' : ''} onClick={() => setTaskTarget('user')}>Persona</button>
+              <button type="button" className={taskTarget === 'group' ? 'active' : ''} onClick={() => { setTaskTarget('group'); setTaskAssignee(''); }}>Grupo</button>
+              <button type="button" className={taskTarget === 'user' ? 'active' : ''} onClick={() => { setTaskTarget('user'); setTaskAssignee(''); }}>Persona</button>
             </div>
             {taskTarget === 'group' ? (
               <select value={taskAssignee} onChange={event => setTaskAssignee(event.target.value)}>
