@@ -5,6 +5,9 @@ async function list(request) {
 }
 
 async function createDirect(request, reply) {
+  if (request.params.userId.toLowerCase() === request.user.id.toLowerCase()) {
+    return reply.code(400).send({ error: 'No se puede abrir un chat con uno mismo' });
+  }
   return reply.code(201).send(await repository.createDirect(
     request.user.id,
     request.params.userId
