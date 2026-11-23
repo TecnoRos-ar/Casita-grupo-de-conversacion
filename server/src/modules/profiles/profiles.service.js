@@ -5,16 +5,23 @@ function normalizePhone(phone) {
   return String(phone).replace(/\D/g, '') || null;
 }
 
+async function linkContacts(profile) {
+  if (profile?.telefono_normalizado) {
+    await repository.linkContacts(profile.id, profile.telefono_normalizado);
+  }
+  return profile;
+}
+
 module.exports = {
   normalizePhone,
-  create: data => repository.create({
+  create: async data => linkContacts(await repository.create({
     ...data,
     telefono_normalizado: normalizePhone(data.telefono)
-  }),
+  })),
   me: id => repository.findById(id),
   get: id => repository.findById(id),
-  update: (id, data) => repository.update(id, {
+  update: async (id, data) => linkContacts(await repository.update(id, {
     ...data,
     telefono_normalizado: normalizePhone(data.telefono)
-  })
+  }))
 };
