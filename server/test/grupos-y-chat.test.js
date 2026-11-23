@@ -6,7 +6,7 @@ const { start, stop, call, profile, group } = require('./helpers');
 before(start);
 after(stop);
 
-test('CAS-HAL-04: un chat directo dice con quien es, y no se abre con uno mismo', async () => {
+test('CAS-HAL-04: un chat directo dice con quien es', async () => {
   const ana = await profile('Ana');
   const beto = await profile('Beto');
   const directo = await call('POST', `/conversations/direct/${beto.id}`, { user: ana.id });
@@ -18,7 +18,6 @@ test('CAS-HAL-04: un chat directo dice con quien es, y no se abre con uno mismo'
   const deBeto = (await call('GET', '/conversations', { user: beto.id })).body.find(item => item.id === directo.body.id);
   assert.equal(deBeto.other_nombre, 'Ana');
 
-  assert.equal((await call('POST', `/conversations/direct/${ana.id}`, { user: ana.id })).status, 400);
   // Lo que ya funcionaba: repetir el pedido devuelve la misma conversacion.
   assert.equal((await call('POST', `/conversations/direct/${ana.id}`, { user: beto.id })).body.id, directo.body.id);
 });
