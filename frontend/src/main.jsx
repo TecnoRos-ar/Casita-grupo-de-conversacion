@@ -313,6 +313,39 @@ function App() {
     : screen === 'group' ? `${selectedGroup?.emoji || ''} ${selectedGroup?.nombre || 'Grupo'}`
     : 'Grupos';
 
+  const statusLabels = { pending: 'Pendiente', in_progress: 'En curso', done: 'Hecha', overdue: 'Vencida' };
+  const taskCard = task => (
+    <article className="card task-card" key={task.id}>
+      <div>
+        <strong>{task.titulo}</strong>
+        {task.detalle && <small>{task.detalle}</small>}
+        {task.due_date && <small>Vence: {task.due_date.split('-').reverse().join('/')}</small>}
+        <small>
+          De {task.created_by_nombre} para {task.assignee_nombre}
+          {task.taken_by_nombre && ` · la tomo ${task.taken_by_nombre}`}
+        </small>
+      </div>
+      <div className="task-actions">
+        <span className={`status ${task.estado_visible || task.estado}`}>
+          {statusLabels[task.estado_visible || task.estado]}
+        </span>
+        {task.assignee_group_id && !task.taken_by && (
+          <button className="secondary" onClick={() => takeTask(task.id)}>Tomar</button>
+        )}
+        {task.created_by === profile.id && (
+          <button className="secondary" onClick={() => remindTask(task.id)}>Recordar</button>
+        )}
+        {(task.assignee_user_id === profile.id || task.taken_by === profile.id) &&
+          task.estado !== 'done' && (
+            <>
+              <button className="secondary" onClick={() => changeTaskStatus(task.id, 'in_progress')}>En curso</button>
+              <button className="secondary" onClick={() => changeTaskStatus(task.id, 'done')}>Hecha</button>
+            </>
+          )}
+      </div>
+    </article>
+  );
+
   const chatPanel = (
     <div className="chat-panel">
       <div className="chat-messages">
@@ -441,31 +474,7 @@ function App() {
 
             {groupTab === 'tareas' && (
               <div className="task-list">
-                {displayedTasks.map(task => (
-                  <article className="card task-card" key={task.id}>
-                    <div>
-                      <strong>{task.titulo}</strong>
-                      {task.detalle && <small>{task.detalle}</small>}
-                    </div>
-                    <div className="task-actions">
-                      <span className={`status ${task.estado_visible || task.estado}`}>
-                        {task.estado_visible === 'overdue' ? 'Vencida' : task.estado}
-                      </span>
-                      {task.assignee_group_id && !task.taken_by && (
-                        <button className="secondary" onClick={() => takeTask(task.id)}>Tomar</button>
-                      )}
-                      {task.created_by === profile.id && (
-                        <button className="secondary" onClick={() => remindTask(task.id)}>Recordar</button>
-                      )}
-                      {task.estado !== 'done' && task.taken_by === profile.id && (
-                        <>
-                          <button className="secondary" onClick={() => changeTaskStatus(task.id, 'in_progress')}>En curso</button>
-                          <button className="secondary" onClick={() => changeTaskStatus(task.id, 'done')}>Hecha</button>
-                        </>
-                      )}
-                    </div>
-                  </article>
-                ))}
+                {displayedTasks.map(taskCard)}
                 {!displayedTasks.length && <p className="empty">No hay tareas en este grupo.</p>}
               </div>
             )}
@@ -541,33 +550,7 @@ function App() {
               ))}
             </div>
             <div className="task-list">
-              {displayedTasks.map(task => (
-                <article className="card task-card" key={task.id}>
-                  <div>
-                    <strong>{task.titulo}</strong>
-                    {task.detalle && <small>{task.detalle}</small>}
-                    {task.due_date && <small>Vence: {task.due_date}</small>}
-                  </div>
-                  <div className="task-actions">
-                    <span className={`status ${task.estado_visible || task.estado}`}>
-                      {task.estado_visible === 'overdue' ? 'Vencida' : task.estado}
-                    </span>
-                    {task.assignee_group_id && !task.taken_by && (
-                      <button className="secondary" onClick={() => takeTask(task.id)}>Tomar</button>
-                    )}
-                    {task.created_by === profile.id && (
-                      <button className="secondary" onClick={() => remindTask(task.id)}>Recordar</button>
-                    )}
-                    {(task.assignee_user_id === profile.id || task.taken_by === profile.id) &&
-                      task.estado !== 'done' && (
-                        <>
-                          <button className="secondary" onClick={() => changeTaskStatus(task.id, 'in_progress')}>En curso</button>
-                          <button className="secondary" onClick={() => changeTaskStatus(task.id, 'done')}>Hecha</button>
-                        </>
-                      )}
-                  </div>
-                </article>
-              ))}
+              {displayedTasks.map(taskCard)}
               {!displayedTasks.length && <p className="empty">No hay tareas en este filtro.</p>}
             </div>
           </section>
