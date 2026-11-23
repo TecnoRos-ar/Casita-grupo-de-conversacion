@@ -66,6 +66,19 @@ async function addMember(groupId, userId, rol = 'member') {
 }
 
 async function removeMember(groupId, userId) {
+  const member = await pool.query(
+    'SELECT rol FROM group_members WHERE group_id = $1 AND user_id = $2',
+    [groupId, userId]
+  );
+  if (!member.rowCount) return null;
+  if (member.rows[0].rol === 'admin') {
+    const admins = await pool.query(
+      `SELECT count(*)::int AS total FROM group_members
+       WHERE group_id = $1 AND rol = 'admin'`,
+      [groupId]
+    );
+    if (admins.rows[0].total === 1) return 'last_admin';
+  }
   const result = await pool.query(
     'DELETE FROM group_members WHERE group_id = $1 AND user_id = $2 RETURNING *',
     [groupId, userId]
