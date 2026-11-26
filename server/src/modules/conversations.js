@@ -1,7 +1,7 @@
 const { query, tx } = require('../config/db');
 const { HttpError, requireUuid, cleanText } = require('../lib/http');
 const { requireUser, isConversationMember } = require('../auth');
-const { insertMessage, ensureDirectConversation } = require('../lib/chat');
+const { insertMessage, ensureDirectConversation, areLinked } = require('../lib/chat');
 const { publishMessage } = require('../realtime');
 
 async function requireMembership(req) {
@@ -62,6 +62,14 @@ module.exports = async function conversationRoutes(app) {
   app.post('/conversations/:id/messages', async (req, reply) => {
     await requireMembership(req);
     const texto = cleanText(req.body?.texto, 4000, { required: true, label: 'El mensaje' });
+    // En un chat directo solo se escribe mientras dura el vinculo mutuo: eliminar un contacto lo corta.
+    const peer = (await query(
+      `SELECT cm.user_id FROM conversations c
+         JOIN conversation_members cm ON cm.conversation_id = c.id AND cm.user_id <> $2
+        WHERE c.id = $1 AND c.tipo = 'direct'`, [req.params.id, req.user.id])).rows[0];
+    if (peer && !(await areLinked({ query }, req.user.id, peer.user_id))) {
+      throw new HttpError(403, 'Solo puedes chatear con tus contactos');
+    }
     const message = await insertMessage({ query }, {
       conversationId: req.params.id, senderId: req.user.id, texto });
     await publishMessage(message);

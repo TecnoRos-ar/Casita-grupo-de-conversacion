@@ -79,7 +79,12 @@ module.exports = async function contactRoutes(app) {
           `INSERT INTO contacts (owner_id, nombre, email, telefono, pending_user_id)
            VALUES ($1, $2, $3, $4, $5)
            ON CONFLICT (owner_id, email) WHERE email IS NOT NULL DO UPDATE
-             SET nombre = EXCLUDED.nombre, telefono = COALESCE(EXCLUDED.telefono, contacts.telefono)
+             SET nombre = EXCLUDED.nombre, telefono = COALESCE(EXCLUDED.telefono, contacts.telefono),
+                 -- Volver a agregar un contacto que quedo sin vinculo (la otra persona lo elimino) pide
+                 -- la confirmacion de nuevo. Si la otra persona rechazo, no se vuelve a pedir.
+                 pending_user_id = CASE WHEN contacts.linked_user_id IS NULL AND contacts.declined_at IS NULL
+                                        THEN COALESCE(contacts.pending_user_id, EXCLUDED.pending_user_id)
+                                        ELSE contacts.pending_user_id END
            RETURNING id, linked_user_id, pending_user_id, (xmax = 0) AS inserted`,
           [req.user.id, c.nombre, c.email, c.telefono, target?.id ?? null]);
         const row = rows[0];
@@ -96,7 +101,7 @@ module.exports = async function contactRoutes(app) {
             result.vinculados++;
             continue;
           }
-          if (row.inserted) notify.push(['contact_request', row.pending_user_id]);
+          notify.push(['contact_request', row.pending_user_id]);
         }
         result.pendientes++;
       }
