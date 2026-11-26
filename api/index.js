@@ -1,18 +1,17 @@
-const serverless = require('serverless-http');
+// Adaptador serverless para Vercel: la API Fastify se publica bajo /api.
 const buildApp = require('../server/src/app');
 
-let handler;
+let appPromise;
 
-module.exports = async (request, response) => {
-  if (!handler) {
-    const app = await buildApp();
-    await app.ready();
-    handler = serverless(app);
+module.exports = async (req, res) => {
+  if (!appPromise) {
+    appPromise = buildApp().then(async app => {
+      await app.ready();
+      return app;
+    });
   }
-
-  if (typeof request.url === 'string' && request.url.startsWith('/api')) {
-    request.url = request.url.slice(4) || '/';
-  }
-
-  return handler(request, response);
+  const app = await appPromise;
+  // La API responde en la raiz (/groups, /tasks...): se quita el prefijo /api.
+  req.url = req.url.replace(/^\/api(?=\/|\?|$)/, '') || '/';
+  app.server.emit('request', req, res);
 };
