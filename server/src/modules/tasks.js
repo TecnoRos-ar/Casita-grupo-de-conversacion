@@ -2,7 +2,7 @@ const { query, tx } = require('../config/db');
 const { env } = require('../config/env');
 const { HttpError, requireUuid, cleanText, validDate } = require('../lib/http');
 const { requireUser, isGroupMember } = require('../auth');
-const { insertMessage, ensureDirectConversation } = require('../lib/chat');
+const { insertMessage, ensureDirectConversation, areLinked } = require('../lib/chat');
 const { publishMessage } = require('../realtime');
 
 const ESTADOS = ['pending', 'in_progress', 'done'];
@@ -32,6 +32,17 @@ async function loadTask(db, id) {
 
 // Publica los mensajes de evento una vez confirmada la transaccion.
 const publishAll = messages => Promise.all(messages.filter(Boolean).map(publishMessage));
+
+// En un chat directo los avisos de tareas siguen la misma regla que los mensajes:
+// solo mientras las dos personas siguen vinculadas. Un grupo no tiene esa condicion.
+async function canNotify(db, conversationId, userId) {
+  if (!conversationId) return false;
+  const peer = (await db.query(
+    `SELECT cm.user_id FROM conversations c
+       JOIN conversation_members cm ON cm.conversation_id = c.id AND cm.user_id <> $2
+      WHERE c.id = $1 AND c.tipo = 'direct'`, [conversationId, userId])).rows[0];
+  return !peer || areLinked(db, userId, peer.user_id);
+}
 
 module.exports = async function taskRoutes(app) {
   app.addHook('preHandler', requireUser);
@@ -144,7 +155,8 @@ module.exports = async function taskRoutes(app) {
           WHERE id = $1 AND (assignee_user_id = $3 OR taken_by = $3)
         RETURNING titulo, conversation_id`, [req.params.id, estado, req.user.id]);
       if (!rows[0]) throw new HttpError(404, 'Tarea no encontrada o no eres quien la ejecuta');
-      return estado === 'done' && rows[0].conversation_id
+      // El estado cambia igual; solo se omite el aviso si ya no hay vinculo.
+      return estado === 'done' && await canNotify(db, rows[0].conversation_id, req.user.id)
         ? insertMessage(db, {
             conversationId: rows[0].conversation_id, senderId: req.user.id, esEventoTarea: true,
             texto: `Termine: "${rows[0].titulo}"`
@@ -167,6 +179,9 @@ module.exports = async function taskRoutes(app) {
       if (!t) throw new HttpError(404, 'Tarea no encontrada');
       if (t.estado === 'done') throw new HttpError(409, 'La tarea ya esta terminada');
       if (t.reciente) throw new HttpError(429, 'Ya enviaste un recordatorio hace poco');
+      if (t.conversation_id && !(await canNotify(db, t.conversation_id, req.user.id))) {
+        throw new HttpError(403, 'Solo puedes recordar tareas a tus contactos');
+      }
       await db.query('UPDATE tasks SET last_reminded_at = now() WHERE id = $1', [req.params.id]);
       return t.conversation_id
         ? insertMessage(db, {
