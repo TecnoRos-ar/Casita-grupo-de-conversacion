@@ -1,224 +1,73 @@
-require('dotenv').config();
+// Datos de prueba (idempotente: se puede ejecutar varias veces).
+// Crea 4 perfiles demo con telefono, se agregan entre si como contactos y comparten
+// un grupo con chat, canales de voz y tareas.
+const { pool, tx } = require('./config/db');
+const { migrate } = require('./migrate');
+const { normalizePhone } = require('./lib/phone');
 
-const pool = require('./config/database');
-
-const users = [
-  {
-    id: '10000000-0000-4000-8000-000000000001',
-    nombre: 'Sofia Martinez',
-    telefono: '+54 9 11 5555-1001',
-    telefono_normalizado: '5491155551001',
-    color: '#e8673c'
-  },
-  {
-    id: '10000000-0000-4000-8000-000000000002',
-    nombre: 'Lucia Gomez',
-    telefono: '+54 9 11 5555-1002',
-    telefono_normalizado: '5491155551002',
-    color: '#3a9d6e'
-  },
-  {
-    id: '10000000-0000-4000-8000-000000000003',
-    nombre: 'Martin Ruiz',
-    telefono: '+54 9 11 5555-1003',
-    telefono_normalizado: '5491155551003',
-    color: '#6b5be6'
-  },
-  {
-    id: '10000000-0000-4000-8000-000000000004',
-    nombre: 'Diego Fernandez',
-    telefono: '+54 9 11 5555-1004',
-    telefono_normalizado: '5491155551004',
-    color: '#1f8fb8'
-  }
+const PEOPLE = [
+  ['Sofia Martinez', '+54 9 11 5555-1001', '#e8673c'],
+  ['Lucia Gomez', '+54 9 11 5555-1002', '#3a9d6e'],
+  ['Martin Ruiz', '+54 9 11 5555-1003', '#6b5be6'],
+  ['Diego Fernandez', '+54 9 11 5555-1004', '#1f8fb8']
 ];
 
 async function seed() {
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-
-    for (const user of users) {
-      await client.query(
-        `INSERT INTO profiles
-          (id, nombre, telefono, telefono_normalizado, color)
-         VALUES ($1, $2, $3, $4, $5)
-         ON CONFLICT (id)
-         DO UPDATE SET
-           nombre = EXCLUDED.nombre,
-           telefono = EXCLUDED.telefono,
-           telefono_normalizado = EXCLUDED.telefono_normalizado,
-           color = EXCLUDED.color,
-           updated_at = now()`,
-        [user.id, user.nombre, user.telefono, user.telefono_normalizado, user.color]
-      );
+  await migrate();
+  await tx(async db => {
+    const ids = [];
+    for (const [nombre, telefono, color] of PEOPLE) {
+      const { rows } = await db.query(
+        `INSERT INTO profiles (nombre, telefono, telefono_norm, color, is_demo)
+         VALUES ($1, $2, $3, $4, true)
+         ON CONFLICT (telefono_norm) DO UPDATE SET nombre = EXCLUDED.nombre, is_demo = true
+         RETURNING id`, [nombre, telefono, normalizePhone(telefono), color]);
+      ids.push(rows[0].id);
     }
 
-    const ownerId = users[0].id;
-    for (const user of users.slice(1)) {
-      await client.query(
-        `INSERT INTO contacts
-          (owner_id, nombre, telefono, telefono_normalizado, linked_user_id, estado)
-         VALUES ($1, $2, $3, $4, $5, 'linked')
-         ON CONFLICT (owner_id, telefono_normalizado)
-         DO UPDATE SET
-           nombre = EXCLUDED.nombre,
-           telefono = EXCLUDED.telefono,
-           linked_user_id = EXCLUDED.linked_user_id,
-           estado = 'linked',
-           updated_at = now()`,
-        [ownerId, user.nombre, user.telefono,
-          user.telefono_normalizado, user.id]
-      );
-    }
-
-    const groups = [
-      {
-        id: '20000000-0000-4000-8000-000000000001',
-        nombre: 'Equipo Trabajo',
-        emoji: '💼',
-        color: '#ffe3d3'
-      },
-      {
-        id: '20000000-0000-4000-8000-000000000002',
-        nombre: 'Familia',
-        emoji: '👨‍👩‍👧',
-        color: '#dcf1e6'
-      },
-      {
-        id: '20000000-0000-4000-8000-000000000003',
-        nombre: 'Futbol Jueves',
-        emoji: '⚽',
-        color: '#e5e1fb'
+    // Todos son contactos de todos.
+    for (const [i, owner] of ids.entries()) {
+      for (const [j, other] of ids.entries()) {
+        if (i === j) continue;
+        await db.query(
+          `INSERT INTO contacts (owner_id, nombre, telefono, telefono_norm, linked_user_id)
+           VALUES ($1, $2, $3, $4, $5)
+           ON CONFLICT (owner_id, telefono_norm) DO UPDATE SET linked_user_id = EXCLUDED.linked_user_id`,
+          [owner, PEOPLE[j][0], PEOPLE[j][1], normalizePhone(PEOPLE[j][1]), other]);
       }
-    ];
-
-    for (const group of groups) {
-      await client.query(
-        `INSERT INTO groups (id, nombre, emoji, color, created_by)
-         VALUES ($1, $2, $3, $4, $5)
-         ON CONFLICT (id)
-         DO UPDATE SET
-           nombre = EXCLUDED.nombre,
-           emoji = EXCLUDED.emoji,
-           color = EXCLUDED.color,
-           updated_at = now()`,
-        [group.id, group.nombre, group.emoji, group.color, ownerId]
-      );
-
-      await client.query(
-        `INSERT INTO group_members (group_id, user_id, rol)
-         VALUES ($1, $2, 'admin')
-         ON CONFLICT (group_id, user_id)
-         DO UPDATE SET rol = 'admin'`,
-        [group.id, ownerId]
-      );
-
-      for (const user of users.slice(1)) {
-        await client.query(
-          `INSERT INTO group_members (group_id, user_id, rol)
-           VALUES ($1, $2, 'member')
-           ON CONFLICT (group_id, user_id)
-           DO UPDATE SET rol = 'member'`,
-          [group.id, user.id]
-        );
-      }
-
-      await client.query(
-        `INSERT INTO conversations (tipo, group_id)
-         SELECT 'group', $1
-         WHERE NOT EXISTS (
-           SELECT 1 FROM conversations
-           WHERE tipo = 'group' AND group_id = $1
-         )`,
-        [group.id]
-      );
-
-      await client.query(
-        `INSERT INTO voice_channels (group_id, nombre)
-         SELECT $1, 'Sala general'
-         WHERE NOT EXISTS (
-           SELECT 1 FROM voice_channels
-           WHERE group_id = $1 AND nombre = 'Sala general'
-         )`,
-        [group.id]
-      );
     }
 
-    const workConversation = await client.query(
-      `SELECT id FROM conversations
-       WHERE tipo = 'group' AND group_id = $1`,
-      [groups[0].id]
-    );
-    const workConversationId = workConversation.rows[0].id;
-
-    const seededTasks = [
-      {
-        id: '30000000-0000-4000-8000-000000000001',
-        titulo: 'Revisar informe trimestral',
-        detalle: 'Chequear numeros y dejar observaciones.',
-        created_by: ownerId,
-        assignee_user_id: users[1].id,
-        assignee_group_id: null,
-        due_date: '2026-11-20',
-        estado: 'pending'
-      },
-      {
-        id: '30000000-0000-4000-8000-000000000002',
-        titulo: 'Preparar reunion del jueves',
-        detalle: 'Compartir agenda antes del medio dia.',
-        created_by: users[1].id,
-        assignee_user_id: null,
-        assignee_group_id: groups[0].id,
-        due_date: '2026-11-25',
-        estado: 'in_progress',
-        taken_by: users[2].id
-      },
-      {
-        id: '30000000-0000-4000-8000-000000000003',
-        titulo: 'Enviar presupuesto',
-        detalle: '',
-        created_by: ownerId,
-        assignee_user_id: users[2].id,
-        assignee_group_id: null,
-        due_date: '2026-11-28',
-        estado: 'done'
-      }
-    ];
-
-    for (const task of seededTasks) {
-      await client.query(
-        `INSERT INTO tasks
-          (id, titulo, detalle, created_by, assignee_user_id,
-           assignee_group_id, conversation_id, due_date, estado, taken_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-         ON CONFLICT (id)
-         DO UPDATE SET
-           titulo = EXCLUDED.titulo,
-           detalle = EXCLUDED.detalle,
-           estado = EXCLUDED.estado,
-           due_date = EXCLUDED.due_date,
-           taken_by = EXCLUDED.taken_by,
-           updated_at = now()`,
-        [task.id, task.titulo, task.detalle, task.created_by,
-          task.assignee_user_id, task.assignee_group_id,
-          workConversationId, task.due_date, task.estado,
-          task.taken_by || null]
-      );
+    if ((await db.query("SELECT 1 FROM groups WHERE nombre = 'Equipo Trabajo' AND created_by = $1", [ids[0]])).rowCount) {
+      return; // ya sembrado
     }
 
-    await client.query('COMMIT');
-    console.log('Datos de prueba creados.');
-  } catch (error) {
-    await client.query('ROLLBACK');
-    throw error;
-  } finally {
-    client.release();
-    await pool.end();
-  }
+    const g = (await db.query(
+      `INSERT INTO groups (nombre, emoji, bg, created_by) VALUES ('Equipo Trabajo', '💼', '#ffe3d3', $1) RETURNING id`,
+      [ids[0]])).rows[0];
+    const conv = (await db.query(
+      "INSERT INTO conversations (tipo, group_id) VALUES ('group', $1) RETURNING id", [g.id])).rows[0];
+    for (const [i, id] of ids.entries()) {
+      await db.query('INSERT INTO group_members (group_id, user_id, role) VALUES ($1, $2, $3)',
+        [g.id, id, i === 0 ? 'admin' : 'member']);
+      await db.query('INSERT INTO conversation_members (conversation_id, user_id) VALUES ($1, $2)', [conv.id, id]);
+    }
+    await db.query("INSERT INTO voice_channels (group_id, nombre) VALUES ($1, 'Daily 9:30'), ($1, 'Sala libre')", [g.id]);
+    await db.query(
+      `INSERT INTO messages (conversation_id, sender_id, texto, created_at) VALUES
+         ($1, $2, 'Buen dia! Hoy cerramos el informe', now() - interval '1 hour'),
+         ($1, $3, 'Te deje la tarea de revisar los numeros', now() - interval '50 minutes')`,
+      [conv.id, ids[1], ids[0]]);
+    await db.query(
+      `INSERT INTO tasks (titulo, detalle, due_date, created_by, assignee_user_id, conversation_id)
+       VALUES ('Revisar numeros del informe Q4', 'Chequear la planilla antes de las 18 h', current_date, $1, $2, $3)`,
+      [ids[0], ids[1], conv.id]);
+    await db.query(
+      `INSERT INTO tasks (titulo, due_date, created_by, assignee_group_id, conversation_id)
+       VALUES ('Preparar la presentacion del viernes', current_date + 3, $1, $2, $3)`,
+      [ids[0], g.id, conv.id]);
+  });
 }
 
-seed().catch(error => {
-  console.error(error);
-  process.exit(1);
-});
+seed()
+  .then(() => { console.log('seed listo'); return pool.end(); })
+  .catch(err => { console.error(err); process.exit(1); });
