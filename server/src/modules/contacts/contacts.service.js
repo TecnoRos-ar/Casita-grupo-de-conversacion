@@ -6,10 +6,18 @@ function normalizePhone(phone) {
 }
 
 async function importContacts(ownerId, contacts) {
+  const owner = await profiles.findById(ownerId);
   const imported = [];
+  const skipped = [];
   for (const item of contacts) {
     const phone = normalizePhone(item.telefono);
-    if (!phone) continue;
+    const motivo = !phone ? 'El telefono no tiene numeros'
+      : phone === owner?.telefono_normalizado ? 'Es tu propio numero'
+        : null;
+    if (motivo) {
+      skipped.push({ telefono: item.telefono, motivo });
+      continue;
+    }
     const profile = await profiles.findByPhone(phone);
     imported.push(await repository.upsert(ownerId, {
       nombre: item.nombre || item.name || phone,
@@ -19,7 +27,7 @@ async function importContacts(ownerId, contacts) {
       estado: profile ? 'linked' : 'pending'
     }));
   }
-  return imported;
+  return { contacts: imported, skipped };
 }
 
 module.exports = {

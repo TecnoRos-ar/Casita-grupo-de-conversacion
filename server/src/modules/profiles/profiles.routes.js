@@ -17,7 +17,7 @@ async function routes(app) {
     );
     return result.rows;
   });
-  app.get('/profiles/:id', controller.get);
+  app.get('/profiles/:id', { preHandler: authenticate }, controller.get);
   app.get('/me', { preHandler: authenticate }, controller.me);
   app.patch('/me', {
     preHandler: authenticate,

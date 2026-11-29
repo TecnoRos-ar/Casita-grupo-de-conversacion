@@ -4,7 +4,7 @@ Monorepo de Casita:
 
 - `frontend/`: PWA React creada con Vite.
 - `server/`: API Node.js con Fastify y PostgreSQL.
-- `migrations/`: esquema SQL de PostgreSQL.
+- `server/migrations/`: esquema SQL de PostgreSQL.
 - `docker-compose.yml`: PostgreSQL, pgAdmin y API local.
 - `api/` y `netlify/`: adaptadores de despliegue serverless.
 
@@ -50,7 +50,8 @@ Dentro de pgAdmin, registra el servidor PostgreSQL usando el host `postgres`, no
 
 ## Usuarios de prueba
 
-El arranque ejecuta el seed automaticamente. Estos usuarios pueden elegirse desde la
+El arranque carga los datos de prueba la primera vez; en los arranques siguientes no los
+modifica. Estos usuarios pueden elegirse desde la
 pantalla inicial de `http://localhost:5173`:
 
 | Usuario | Telefono |
@@ -60,7 +61,7 @@ pantalla inicial de `http://localhost:5173`:
 | Martin Ruiz | +54 9 11 5555-1003 |
 | Diego Fernandez | +54 9 11 5555-1004 |
 
-Tambien puedes volver a crear los datos de prueba:
+Para volver los datos de prueba a su estado inicial:
 
 ```powershell
 docker compose run --rm server npm run seed
@@ -68,7 +69,8 @@ docker compose run --rm server npm run seed
 
 ## Ejecutar migraciones
 
-Las migraciones se ejecutan automaticamente al iniciar el servidor.
+Con Docker Compose, las migraciones se ejecutan antes de iniciar el servidor (ver el
+`command` del servicio `server`). El servidor no las ejecuta por su cuenta.
 
 Tambien pueden ejecutarse manualmente:
 
@@ -86,11 +88,26 @@ x-user-id: UUID-DE-PERFIL
 
 Este encabezado es temporal y no debe enviarse ni aceptarse en produccion.
 
+## Pruebas de la API
+
+Con el proyecto levantado:
+
+```powershell
+docker compose exec server npm test
+```
+
+Las pruebas usan la base de datos local: crean sus propios perfiles y vuelven los datos
+de prueba a su estado inicial.
+
 ## Probar sin Docker
+
+Hace falta un PostgreSQL en marcha y un archivo `server/.env` con `DATABASE_URL`
+(copiar `server/.env.example`).
 
 ```powershell
 cd server
 npm install
+npm run migrate
 npm run dev
 ```
 

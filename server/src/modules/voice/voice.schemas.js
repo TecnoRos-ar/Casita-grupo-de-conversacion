@@ -3,7 +3,7 @@ module.exports = {
     body: {
       type: 'object',
       required: ['nombre'],
-      properties: { nombre: { type: 'string', minLength: 1 } }
+      properties: { nombre: { type: 'string', minLength: 1, pattern: '\\S' } }
     }
   },
   mute: {

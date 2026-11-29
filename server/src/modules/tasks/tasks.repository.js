@@ -28,12 +28,19 @@ async function create(data) {
 async function listForUser(userId) {
   const result = await pool.query(
     `SELECT t.*,
+      cp.nombre AS created_by_nombre,
+      COALESCE(ap.nombre, ag.nombre) AS assignee_nombre,
+      tp.nombre AS taken_by_nombre,
       CASE WHEN t.estado <> 'done' AND t.due_date IS NOT NULL
             AND t.due_date < CURRENT_DATE
            THEN 'overdue'
            ELSE t.estado
       END AS estado_visible
      FROM tasks t
+     JOIN profiles cp ON cp.id = t.created_by
+     LEFT JOIN profiles ap ON ap.id = t.assignee_user_id
+     LEFT JOIN groups ag ON ag.id = t.assignee_group_id
+     LEFT JOIN profiles tp ON tp.id = t.taken_by
      WHERE t.created_by = $1
         OR t.assignee_user_id = $1
         OR t.assignee_group_id IN (
@@ -61,6 +68,11 @@ async function take(taskId, userId) {
        VALUES ($1, $2, 'taken', 'in_progress')`,
       [taskId, userId]
     );
+    await pool.query(
+      `INSERT INTO messages (conversation_id, sender_id, texto, task_id)
+       VALUES ($1, $2, 'Tarea tomada', $3)`,
+      [result.rows[0].conversation_id, userId, taskId]
+    );
   }
   return result.rows[0] || null;
 }
@@ -82,8 +94,8 @@ async function updateStatus(taskId, userId, estado) {
     await pool.query(
       `INSERT INTO messages (conversation_id, sender_id, texto, task_id)
        SELECT conversation_id, $2,
-              CASE WHEN $3 = 'done'
-                   THEN 'Tarea terminada'
+              CASE WHEN $3 = 'done' THEN 'Tarea terminada'
+                   WHEN $3 = 'pending' THEN 'Tarea pendiente de nuevo'
                    ELSE 'Tarea en curso'
               END,
               id

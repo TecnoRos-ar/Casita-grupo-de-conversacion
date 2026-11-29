@@ -29,7 +29,10 @@ async function send(request, reply) {
   ));
 }
 
-async function read(request) {
+async function read(request, reply) {
+  if (!await repository.canAccess(request.params.id, request.user.id)) {
+    return reply.code(404).send({ error: 'Conversacion no encontrada' });
+  }
   await repository.markRead(request.params.id, request.user.id);
   return { ok: true };
 }

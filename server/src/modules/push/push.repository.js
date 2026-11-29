@@ -8,11 +8,12 @@ async function subscribe(profileId, subscription) {
      DO UPDATE SET profile_id = EXCLUDED.profile_id,
                    p256dh = EXCLUDED.p256dh,
                    auth = EXCLUDED.auth
+     WHERE push_subscriptions.profile_id = EXCLUDED.profile_id
      RETURNING *`,
     [profileId, subscription.endpoint,
       subscription.keys.p256dh, subscription.keys.auth]
   );
-  return result.rows[0];
+  return result.rows[0] || null;
 }
 
 async function unsubscribe(profileId, endpoint) {

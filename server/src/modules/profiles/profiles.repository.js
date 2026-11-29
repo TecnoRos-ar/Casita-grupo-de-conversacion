@@ -41,4 +41,14 @@ async function update(id, data) {
   return result.rows[0] || null;
 }
 
-module.exports = { create, findById, findByPhone, update };
+// Contactos que otros cargaron con este telefono antes de que la persona tuviera cuenta.
+async function linkContacts(id, phone) {
+  await pool.query(
+    `UPDATE contacts
+     SET linked_user_id = $1, estado = 'linked', updated_at = now()
+     WHERE telefono_normalizado = $2 AND linked_user_id IS NULL`,
+    [id, phone]
+  );
+}
+
+module.exports = { create, findById, findByPhone, update, linkContacts };

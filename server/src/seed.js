@@ -36,6 +36,13 @@ const users = [
 async function seed() {
   const client = await pool.connect();
   try {
+    if (process.env.SEED_ONLY_IF_EMPTY) {
+      const seeded = await client.query('SELECT 1 FROM profiles WHERE id = $1', [users[0].id]);
+      if (seeded.rowCount) {
+        console.log('Los datos de prueba ya estan cargados: no se modifican.');
+        return;
+      }
+    }
     await client.query('BEGIN');
 
     for (const user of users) {

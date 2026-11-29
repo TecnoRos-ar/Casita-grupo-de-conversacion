@@ -20,6 +20,10 @@ async function create(data) {
        VALUES ('group', $1)`,
       [group.rows[0].id]
     );
+    await client.query(
+      `INSERT INTO voice_channels (group_id, nombre) VALUES ($1, 'Sala general')`,
+      [group.rows[0].id]
+    );
     await client.query('COMMIT');
     return group.rows[0];
   } catch (error) {
@@ -54,6 +58,13 @@ async function getForUser(groupId, userId) {
 }
 
 async function addMember(groupId, userId, rol = 'member') {
+  if (rol !== 'admin') {
+    const admins = await pool.query(
+      `SELECT user_id FROM group_members WHERE group_id = $1 AND rol = 'admin'`,
+      [groupId]
+    );
+    if (admins.rowCount === 1 && admins.rows[0].user_id === userId.toLowerCase()) return 'last_admin';
+  }
   const result = await pool.query(
     `INSERT INTO group_members (group_id, user_id, rol)
      VALUES ($1, $2, $3)
@@ -66,6 +77,26 @@ async function addMember(groupId, userId, rol = 'member') {
 }
 
 async function removeMember(groupId, userId) {
+  const member = await pool.query(
+    'SELECT rol FROM group_members WHERE group_id = $1 AND user_id = $2',
+    [groupId, userId]
+  );
+  if (!member.rowCount) return null;
+  if (member.rows[0].rol === 'admin') {
+    const admins = await pool.query(
+      `SELECT count(*)::int AS total FROM group_members
+       WHERE group_id = $1 AND rol = 'admin'`,
+      [groupId]
+    );
+    if (admins.rows[0].total === 1) return 'last_admin';
+  }
+  await pool.query(
+    `DELETE FROM voice_participants
+     WHERE user_id = $2 AND voice_channel_id IN (
+       SELECT id FROM voice_channels WHERE group_id = $1
+     )`,
+    [groupId, userId]
+  );
   const result = await pool.query(
     'DELETE FROM group_members WHERE group_id = $1 AND user_id = $2 RETURNING *',
     [groupId, userId]

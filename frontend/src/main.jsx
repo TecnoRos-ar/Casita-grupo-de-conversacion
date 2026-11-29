@@ -9,7 +9,8 @@ async function request(path, options = {}) {
   const response = await fetch(`${API}${path}`, {
     ...options,
     headers: {
-      'Content-Type': 'application/json',
+      // Sin cuerpo no se anuncia JSON: el servidor rechaza un cuerpo JSON vacio.
+      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
       ...(userId ? { 'x-user-id': userId } : {}),
       ...options.headers
     }
@@ -17,7 +18,9 @@ async function request(path, options = {}) {
 
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
-    throw new Error(body.error || `Error ${response.status}`);
+    if (response.status >= 500) throw new Error('No se pudo completar la accion. Intenta de nuevo.');
+    if (body.code === 'FST_ERR_VALIDATION') throw new Error('Revisa los datos ingresados.');
+    throw new Error(body.message || body.error || `Error ${response.status}`);
   }
 
   if (response.status === 204) return null;
@@ -100,6 +103,7 @@ function App() {
   const [conversations, setConversations] = useState([]);
   const [selectedGroup, setSelectedGroup] = useState(null);
   const [groupTab, setGroupTab] = useState('chat');
+  const [chat, setChat] = useState(null);
   const [messages, setMessages] = useState([]);
   const [messageText, setMessageText] = useState('');
   const [voiceChannels, setVoiceChannels] = useState([]);
@@ -123,6 +127,7 @@ function App() {
     setTasks(taskData);
     setContacts(contactData);
     setConversations(conversationData);
+    return conversationData;
   }
 
   useEffect(() => {
@@ -136,22 +141,33 @@ function App() {
       });
   }, []);
 
+  // Los botones no capturan sus errores: se muestran todos desde un solo lugar.
+  useEffect(() => {
+    const show = event => setError(event.reason?.message || 'Ocurrio un error');
+    window.addEventListener('unhandledrejection', show);
+    return () => window.removeEventListener('unhandledrejection', show);
+  }, []);
+
   useEffect(() => {
     if (!profile) return;
     loadData().catch(cause => setError(cause.message));
   }, [profile]);
 
-  async function openGroup(group) {
+  async function openGroup(group, list = conversations) {
     setSelectedGroup(group);
     setScreen('group');
     setGroupTab('chat');
-    await loadGroupChat(group);
+    await openChat(list.find(item => item.tipo === 'group' && item.group_id === group.id));
   }
 
-  async function loadGroupChat(group) {
-    const conversation = conversations.find(
-      item => item.tipo === 'group' && item.group_id === group.id
-    );
+  async function openDirect(conversation) {
+    setSelectedGroup(null);
+    setScreen('chat');
+    await openChat(conversation);
+  }
+
+  async function openChat(conversation) {
+    setChat(conversation || null);
     if (conversation) {
       const data = await request(`/conversations/${conversation.id}/messages`);
       setMessages(data);
@@ -171,11 +187,8 @@ function App() {
 
   async function sendMessage(event) {
     event.preventDefault();
-    if (!selectedGroup || !messageText.trim()) return;
-    const conversation = conversations.find(
-      item => item.tipo === 'group' && item.group_id === selectedGroup.id
-    );
-    if (!conversation) return;
+    const conversation = chat;
+    if (!conversation || !messageText.trim()) return;
     await request(`/conversations/${conversation.id}/messages`, {
       method: 'POST',
       body: JSON.stringify({ texto: messageText.trim() })
@@ -192,8 +205,13 @@ function App() {
     let assigneeGroupId = null;
     let conversationId = null;
 
+    if (!taskAssignee && !(taskTarget === 'group' && selectedGroup)) {
+      setError(taskTarget === 'group' ? 'Elige un grupo' : 'Elige una persona');
+      return;
+    }
+
     if (taskTarget === 'group') {
-      assigneeGroupId = taskAssignee || (selectedGroup?.id || groups[0]?.id);
+      assigneeGroupId = taskAssignee || selectedGroup.id;
       const group = groups.find(item => item.id === assigneeGroupId);
       const conversation = conversations.find(
         item => item.tipo === 'group' && item.group_id === assigneeGroupId
@@ -218,9 +236,10 @@ function App() {
       body: JSON.stringify({
         titulo: taskTitle,
         detalle: taskDetail,
-        due_date: taskDue || null,
-        assignee_user_id: assigneeUserId,
-        assignee_group_id: assigneeGroupId,
+        // Los campos sin valor no se envian: el servidor no acepta null.
+        due_date: taskDue || undefined,
+        assignee_user_id: assigneeUserId || undefined,
+        assignee_group_id: assigneeGroupId || undefined,
         conversation_id: conversationId
       })
     });
@@ -229,7 +248,9 @@ function App() {
     setTaskTitle('');
     setTaskDetail('');
     setTaskDue('');
+    setError('');
     await loadData();
+    if (chat) await openChat(chat);
   }
 
   async function takeTask(taskId) {
@@ -248,6 +269,17 @@ function App() {
   async function remindTask(taskId) {
     await request(`/tasks/${taskId}/remind`, { method: 'POST' });
     setError('');
+  }
+
+  async function createGroup() {
+    const nombre = window.prompt('Nombre del grupo')?.trim();
+    if (!nombre) return;
+    const emoji = window.prompt('Emoji', '🏠') || '🏠';
+    const group = await request('/groups', {
+      method: 'POST',
+      body: JSON.stringify({ nombre, emoji })
+    });
+    await openGroup(group, await loadData());
   }
 
   function logout() {
@@ -279,8 +311,69 @@ function App() {
     : screen === 'tasks' ? 'Tareas'
     : screen === 'contacts' ? 'Contactos'
     : screen === 'direct' ? 'Mensajes directos'
+    : screen === 'chat' ? chat?.other_nombre || 'Chat'
     : screen === 'group' ? `${selectedGroup?.emoji || ''} ${selectedGroup?.nombre || 'Grupo'}`
     : 'Grupos';
+
+  const statusLabels = { pending: 'Pendiente', in_progress: 'En curso', done: 'Hecha', overdue: 'Vencida' };
+  const taskCard = task => (
+    <article className="card task-card" key={task.id}>
+      <div>
+        <strong>{task.titulo}</strong>
+        {task.detalle && <small>{task.detalle}</small>}
+        {task.due_date && <small>Vence: {task.due_date.split('-').reverse().join('/')}</small>}
+        <small>
+          De {task.created_by_nombre} para {task.assignee_nombre}
+          {task.taken_by_nombre && ` · la tomo ${task.taken_by_nombre}`}
+        </small>
+      </div>
+      <div className="task-actions">
+        <span className={`status ${task.estado_visible || task.estado}`}>
+          {statusLabels[task.estado_visible || task.estado]}
+        </span>
+        {task.assignee_group_id && !task.taken_by && (
+          <button className="secondary" onClick={() => takeTask(task.id)}>Tomar</button>
+        )}
+        {task.created_by === profile.id && (
+          <button className="secondary" onClick={() => remindTask(task.id)}>Recordar</button>
+        )}
+        {(task.assignee_user_id === profile.id || task.taken_by === profile.id) &&
+          task.estado !== 'done' && (
+            <>
+              <button className="secondary" onClick={() => changeTaskStatus(task.id, 'in_progress')}>En curso</button>
+              <button className="secondary" onClick={() => changeTaskStatus(task.id, 'done')}>Hecha</button>
+            </>
+          )}
+      </div>
+    </article>
+  );
+
+  const chatPanel = (
+    <div className="chat-panel">
+      <div className="chat-messages">
+        {messages.map(message => (
+          <article
+            className={`message ${message.sender_id === profile.id ? 'mine' : ''}`}
+            key={message.id}
+          >
+            {message.sender_id !== profile.id && (
+              <small>{message.sender_nombre}</small>
+            )}
+            <span>{message.texto}</span>
+          </article>
+        ))}
+        {!messages.length && <p className="empty">Escribi el primer mensaje.</p>}
+      </div>
+      <form className="composer" onSubmit={sendMessage}>
+        <input
+          value={messageText}
+          onChange={event => setMessageText(event.target.value)}
+          placeholder="Escribir mensaje"
+        />
+        <button type="submit">➤</button>
+      </form>
+    </div>
+  );
 
   return (
     <div className="app">
@@ -290,17 +383,21 @@ function App() {
           <small>{profile.nombre}</small>
         </div>
         <div className="header-actions">
-          {error && <button className="icon error-icon" onClick={() => setError('')} title={error}>!</button>}
           <button className="icon logout" onClick={logout} title="Cerrar sesion">↪</button>
         </div>
       </header>
 
       <main>
+        {error && <p className="error" role="alert" onClick={() => setError('')}>{error}</p>}
+        {screen === 'home' && (
+          <button className="primary compact" onClick={createGroup}>Crear grupo</button>
+        )}
         {screen === 'home' && (
           <section className="house">
             <div className="center-house">
               <div className="house-mark">⌂</div>
               <strong>{profile.nombre}</strong>
+              {!groups.length && <small>Todavia no tienes grupos</small>}
             </div>
             <div className="orbits">
               {groups.map((group, index) => (
@@ -319,17 +416,7 @@ function App() {
 
         {screen === 'groups' && (
           <section>
-            <button className="primary compact" onClick={async () => {
-              const nombre = window.prompt('Nombre del grupo');
-              if (!nombre) return;
-              const emoji = window.prompt('Emoji', '🏠') || '🏠';
-              const group = await request('/groups', {
-                method: 'POST',
-                body: JSON.stringify({ nombre, emoji })
-              });
-              await loadData();
-              await openGroup(group);
-            }}>Crear grupo</button>
+            <button className="primary compact" onClick={createGroup}>Crear grupo</button>
             <div className="list">
               {groups.map(group => (
                 <article className="card group-card" key={group.id} onClick={() => openGroup(group)}>
@@ -361,32 +448,7 @@ function App() {
               ))}
             </div>
 
-            {groupTab === 'chat' && (
-              <div className="chat-panel">
-                <div className="chat-messages">
-                  {messages.map(message => (
-                    <article
-                      className={`message ${message.sender_id === profile.id ? 'mine' : ''}`}
-                      key={message.id}
-                    >
-                      {message.sender_id !== profile.id && (
-                        <small>{message.sender_nombre}</small>
-                      )}
-                      <span>{message.texto}</span>
-                    </article>
-                  ))}
-                  {!messages.length && <p className="empty">Escribi el primer mensaje.</p>}
-                </div>
-                <form className="composer" onSubmit={sendMessage}>
-                  <input
-                    value={messageText}
-                    onChange={event => setMessageText(event.target.value)}
-                    placeholder="Escribir mensaje"
-                  />
-                  <button type="submit">➤</button>
-                </form>
-              </div>
-            )}
+            {groupTab === 'chat' && chatPanel}
 
             {groupTab === 'voz' && (
               <div className="voice-panel">
@@ -414,31 +476,7 @@ function App() {
 
             {groupTab === 'tareas' && (
               <div className="task-list">
-                {displayedTasks.map(task => (
-                  <article className="card task-card" key={task.id}>
-                    <div>
-                      <strong>{task.titulo}</strong>
-                      {task.detalle && <small>{task.detalle}</small>}
-                    </div>
-                    <div className="task-actions">
-                      <span className={`status ${task.estado_visible || task.estado}`}>
-                        {task.estado_visible === 'overdue' ? 'Vencida' : task.estado}
-                      </span>
-                      {task.assignee_group_id && !task.taken_by && (
-                        <button className="secondary" onClick={() => takeTask(task.id)}>Tomar</button>
-                      )}
-                      {task.created_by === profile.id && (
-                        <button className="secondary" onClick={() => remindTask(task.id)}>Recordar</button>
-                      )}
-                      {task.estado !== 'done' && task.taken_by === profile.id && (
-                        <>
-                          <button className="secondary" onClick={() => changeTaskStatus(task.id, 'in_progress')}>En curso</button>
-                          <button className="secondary" onClick={() => changeTaskStatus(task.id, 'done')}>Hecha</button>
-                        </>
-                      )}
-                    </div>
-                  </article>
-                ))}
+                {displayedTasks.map(taskCard)}
                 {!displayedTasks.length && <p className="empty">No hay tareas en este grupo.</p>}
               </div>
             )}
@@ -459,14 +497,16 @@ function App() {
             }}>Nuevo chat</button>
             <div className="list">
               {conversations.filter(item => item.tipo === 'direct').map(conversation => (
-                <article className="card" key={conversation.id}>
-                  <span className="avatar">C</span>
-                  <div><strong>Conversacion directa</strong><small>Chat privado</small></div>
+                <article className="card" key={conversation.id} onClick={() => openDirect(conversation)}>
+                  <span className="avatar">{(conversation.other_nombre || 'C').slice(0, 1).toUpperCase()}</span>
+                  <div><strong>{conversation.other_nombre || 'Conversacion directa'}</strong><small>Chat privado</small></div>
                 </article>
               ))}
             </div>
           </section>
         )}
+
+        {screen === 'chat' && <section className="group-detail">{chatPanel}</section>}
 
         {screen === 'contacts' && (
           <section>
@@ -474,10 +514,11 @@ function App() {
               const telefono = window.prompt('Numero de telefono');
               if (!telefono) return;
               const nombre = window.prompt('Nombre') || telefono;
-              await request('/contacts/import', {
+              const result = await request('/contacts/import', {
                 method: 'POST',
                 body: JSON.stringify({ contacts: [{ nombre, telefono }] })
               });
+              setError(result.skipped.map(item => `No se importo "${item.telefono}": ${item.motivo}`).join('. '));
               await loadData();
             }}>Importar contacto</button>
             <div className="list">
@@ -512,33 +553,7 @@ function App() {
               ))}
             </div>
             <div className="task-list">
-              {displayedTasks.map(task => (
-                <article className="card task-card" key={task.id}>
-                  <div>
-                    <strong>{task.titulo}</strong>
-                    {task.detalle && <small>{task.detalle}</small>}
-                    {task.due_date && <small>Vence: {task.due_date}</small>}
-                  </div>
-                  <div className="task-actions">
-                    <span className={`status ${task.estado_visible || task.estado}`}>
-                      {task.estado_visible === 'overdue' ? 'Vencida' : task.estado}
-                    </span>
-                    {task.assignee_group_id && !task.taken_by && (
-                      <button className="secondary" onClick={() => takeTask(task.id)}>Tomar</button>
-                    )}
-                    {task.created_by === profile.id && (
-                      <button className="secondary" onClick={() => remindTask(task.id)}>Recordar</button>
-                    )}
-                    {(task.assignee_user_id === profile.id || task.taken_by === profile.id) &&
-                      task.estado !== 'done' && (
-                        <>
-                          <button className="secondary" onClick={() => changeTaskStatus(task.id, 'in_progress')}>En curso</button>
-                          <button className="secondary" onClick={() => changeTaskStatus(task.id, 'done')}>Hecha</button>
-                        </>
-                      )}
-                  </div>
-                </article>
-              ))}
+              {displayedTasks.map(taskCard)}
               {!displayedTasks.length && <p className="empty">No hay tareas en este filtro.</p>}
             </div>
           </section>
@@ -559,8 +574,8 @@ function App() {
             <input type="date" value={taskDue} onChange={event => setTaskDue(event.target.value)} />
             <label>Asignar a</label>
             <div className="target-options">
-              <button type="button" className={taskTarget === 'group' ? 'active' : ''} onClick={() => setTaskTarget('group')}>Grupo</button>
-              <button type="button" className={taskTarget === 'user' ? 'active' : ''} onClick={() => setTaskTarget('user')}>Persona</button>
+              <button type="button" className={taskTarget === 'group' ? 'active' : ''} onClick={() => { setTaskTarget('group'); setTaskAssignee(''); }}>Grupo</button>
+              <button type="button" className={taskTarget === 'user' ? 'active' : ''} onClick={() => { setTaskTarget('user'); setTaskAssignee(''); }}>Persona</button>
             </div>
             {taskTarget === 'group' ? (
               <select value={taskAssignee} onChange={event => setTaskAssignee(event.target.value)}>
@@ -582,7 +597,7 @@ function App() {
 
       <nav>
         <button className={screen === 'home' ? 'active' : ''} onClick={() => { setSelectedGroup(null); setScreen('home'); }}>⌂<span>Casita</span></button>
-        <button className={screen === 'direct' ? 'active' : ''} onClick={() => setScreen('direct')}>○<span>Directos</span></button>
+        <button className={screen === 'direct' || screen === 'chat' ? 'active' : ''} onClick={() => setScreen('direct')}>○<span>Directos</span></button>
         <button className={screen === 'tasks' ? 'active' : ''} onClick={() => setScreen('tasks')}>✓<span>Tareas</span></button>
         <button className={screen === 'contacts' ? 'active' : ''} onClick={() => setScreen('contacts')}>♟<span>Contactos</span></button>
       </nav>
