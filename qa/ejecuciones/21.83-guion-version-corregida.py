@@ -219,6 +219,14 @@ def desvincular():
     a, b = correo("ana"), correo("beto")
     A, B = E["ck_ana"], E["ck_beto"]
     ida, idb = E["ana"]["id"], E["beto"]["id"]
+    # Dos tareas directas de Ana para Beto, delegadas mientras siguen vinculados.
+    _, t1, _ = llamar("POST", "/tasks", {"titulo": f"Aviso uno {CORRIDA}", "assignee_user_id": idb}, cookie=A)
+    _, t2, _ = llamar("POST", "/tasks", {"titulo": f"Aviso dos {CORRIDA}", "assignee_user_id": idb}, cookie=A)
+
+    def mensajes():
+        _, lista, _ = llamar("GET", f"/conversations/{E['conv']}/messages", cookie=A)
+        return len(lista) if isinstance(lista, list) else -1
+
     c, r, _ = llamar("DELETE", f"/contacts/{contacto(A, b)['id']}", cookie=A)
     y = contacto(B, a)
     ver("VC-DES-01", "Ana elimina a Beto de su libreta", "204 y Beto ve a Ana como esperando confirmación",
@@ -233,6 +241,13 @@ def desvincular():
     c, r, _ = llamar("POST", f"/conversations/{E['conv']}/messages", {"texto": "Sigo acá"}, cookie=B)
     ver("VC-DES-04", "Beto escribe en el chat que ya tenía con Ana", "rechazo: el README dice que deja de haber chat en los dos sentidos",
         f"{c} {err(r)}", c in (403, 404))
+    antes = mensajes()
+    c, r, _ = llamar("POST", f"/tasks/{t1.get('id')}/remind", cookie=A)
+    ver("VC-DES-12", "Ana recuerda una tarea delegada a Beto después de eliminarlo", "403 y ningún mensaje nuevo en el chat",
+        f"{c} {err(r)} mensajes nuevos={mensajes() - antes}", c == 403 and mensajes() == antes)
+    c, r, _ = llamar("PATCH", f"/tasks/{t2.get('id')}/status", {"estado": "done"}, cookie=B)
+    ver("VC-DES-13", "Beto termina una tarea que Ana le delegó, después de que Ana lo eliminó", "200 y ningún mensaje nuevo en el chat",
+        f"{c} {r.get('estado') or err(r)} mensajes nuevos={mensajes() - antes}", c == 200 and mensajes() == antes)
     c, lista, _ = llamar("GET", "/conversations", cookie=A)
     ver("VC-DES-05", "Ana lista sus conversaciones", "sin esperado: ¿sigue viendo el chat con Beto?",
         f"{c} directos={sum(1 for x in lista if x.get('tipo') == 'direct')}", None)
@@ -258,6 +273,13 @@ def desvincular():
         bool(x and y) and x["estado"] == y["estado"] == "linked")
     c, r, _ = llamar("POST", f"/conversations/{E['conv']}/messages", {"texto": "De vuelta"}, cookie=B)
     ver("VC-DES-11", "Beto escribe en el chat después de volver a vincularse", "201", f"{c} {err(r)}", c == 201)
+    antes = mensajes()
+    c, r, _ = llamar("POST", f"/tasks/{t1.get('id')}/remind", cookie=A)
+    ver("VC-DES-14", "Ana recuerda la tarea después de volver a vincularse", "200 y un mensaje nuevo en el chat",
+        f"{c} {err(r)} mensajes nuevos={mensajes() - antes}", c == 200 and mensajes() == antes + 1)
+    c, r, _ = llamar("PATCH", f"/tasks/{t1.get('id')}/status", {"estado": "done"}, cookie=B)
+    ver("VC-DES-15", "Beto termina la tarea después de volver a vincularse", "200 y un mensaje nuevo en el chat",
+        f"{c} {r.get('estado') or err(r)} mensajes nuevos={mensajes() - antes}", c == 200 and mensajes() == antes + 2)
 
 
 def recuperacion():
