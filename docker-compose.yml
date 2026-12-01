@@ -36,6 +36,9 @@ services:
     restart: unless-stopped
     env_file:
       - ./server/.env.example
+      # Secretos locales (RESEND_API_KEY, GOOGLE_CLIENT_ID...). Opcional; pisa a .env.example.
+      - path: ./server/.env
+        required: false
     ports:
       - "3000:3000"
     volumes:
@@ -44,7 +47,7 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-    command: sh -c "npm run migrate && npm run seed && npm run dev"
+    command: sh -c "npm run migrate && SEED_ONLY_IF_EMPTY=1 npm run seed && npm run dev"
 
   frontend:
     build:
