@@ -47,7 +47,7 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-    command: sh -c "npm run migrate && npm run seed && npm run dev"
+    command: sh -c "npm run migrate && SEED_ONLY_IF_EMPTY=1 npm run seed && npm run dev"
 
   frontend:
     build:
