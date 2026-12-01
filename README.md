@@ -24,7 +24,11 @@ en canales de voz.
 El acceso de desarrollo por `x-user-id` sigue existiendo solo con `ALLOW_DEV_AUTH=true` y el servidor
 lo **ignora siempre en produccion**.
 
-**Todavia NO esta (ver "Pendiente para desarrollo"):** audio real, notificaciones push, SMS/WhatsApp/Telegram/huella.
+**Todavia NO esta (ver "Pendiente para desarrollo"):** audio real, SMS/WhatsApp/Telegram/huella.
+
+**Notificaciones push:** mensajes nuevos (al resto del chat) y tareas asignadas (a la persona o a los miembros del
+grupo). Cada dispositivo las activa en "Mi cuenta"; al cerrar la sesion ese dispositivo deja de recibirlas. Necesitan
+`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` y `VAPID_SUBJECT` (ver `server/.env.example`) y que la app se abra con https.
 
 ## Levantar todo en local
 
@@ -56,7 +60,10 @@ npm run migrate && npm run seed && npm run dev
 cd frontend && npm install && npm run dev
 ```
 
-Tests del servidor: `cd server && npm test`.
+Tests del servidor: `cd server && npm test` (unitarios). Con una base de pruebas tambien corren los de
+integracion (grupos, eliminar contactos, push, foto de perfil); **la base se vacia**:
+`TEST_DATABASE_URL=postgres://casita:casita@localhost:5432/casita_test npm test`.
+Pantalla: `frontend/e2e/pantalla.cjs` (ver el encabezado del archivo).
 
 > **Nota:** `frontend/` todavia no tiene `package-lock.json`. Tras el primer `npm install`,
 > subirlo y volver a `npm ci` en `frontend/Dockerfile`.
@@ -111,9 +118,15 @@ una vez con `DATABASE_URL` apuntando a la base real (`npm --prefix server run mi
 - Al agregar un contacto con email, si esa persona ya usa Casita recibe una **solicitud** (`GET /contacts/requests`).
   Hasta que acepta (`POST /contacts/requests/:id/accept`) no hay chat, grupos ni tareas (`linked_user_id` vacio).
   Si rechaza (`.../decline`) no se vuelve a pedir y quien agrego no recibe aviso. Si las dos personas se agregan, se vinculan solas.
-- El vinculo es **mutuo**: si una de las dos personas elimina a la otra de su libreta, deja de haber chat, grupos
-  y tareas en los dos sentidos; la otra persona la vuelve a ver como "esperando confirmacion" y, si la agrega de nuevo,
-  recibe una solicitud nueva.
+- El vinculo es **mutuo**: si una de las dos personas elimina a la otra de su libreta (boton "Eliminar" en Contactos):
+  - el **chat directo desaparece para las dos** (los mensajes se guardan y vuelve si se vinculan de nuevo);
+  - no se pueden abrir chats, delegar tareas nuevas ni crear grupos juntas;
+  - las **tareas ya delegadas** se pueden terminar (sin aviso en el chat) pero no recordar;
+  - los **grupos que ya compartian siguen**, porque tambien son de los demas miembros: un admin puede sacar a quien
+    quiera (pestaña Miembros) y cualquiera puede salir;
+  - la otra persona la vuelve a ver como "esperando confirmacion" y, si la agrega de nuevo, recibe una solicitud nueva.
+- **Grupos:** un admin agrega y saca miembros; cualquier miembro puede salir. Si sale el unico admin, pasa a serlo el
+  miembro mas antiguo; si no queda nadie, el grupo se elimina.
 - Si la persona se registra despues, la solicitud queda esperando al crear su cuenta. Quien agrega solo ve
   "esperando confirmacion", exista o no la cuenta (no se pueden descubrir emails registrados).
 - Contactos solo con telefono se guardan como dato y no se pueden vincular (`sin_email` en la respuesta de importacion).
@@ -129,9 +142,8 @@ una vez con `DATABASE_URL` apuntando a la base real (`npm --prefix server run mi
    Ninguno esta implementado. La confirmacion de quien agrega (re-autenticacion antes de importar) tampoco.
 2. **Invitaciones** para contactos sin cuenta (link de invitacion).
 3. **Voz real:** firmar el token de LiveKit en `POST /voice/:id/join` (hoy solo registra presencia) y conectar el cliente.
-4. **Push web:** tabla y variables VAPID previstas, sin implementar.
-5. **Varias instancias:** el hub WebSocket es en memoria; usar Redis o `LISTEN/NOTIFY`.
-6. Rate limiting, mas tests y lockfile del frontend.
+4. **Varias instancias:** el hub WebSocket es en memoria; usar Redis o `LISTEN/NOTIFY`.
+5. Rate limiting y lockfile del frontend.
 
 ## Verificado y no verificado
 

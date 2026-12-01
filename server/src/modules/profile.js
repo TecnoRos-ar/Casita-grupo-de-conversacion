@@ -46,6 +46,8 @@ async function meRoutes(app) {
     const color = b.color === undefined ? req.user.color : b.color;
     if (!COLOR_RE.test(color)) throw new HttpError(400, 'Color invalido (usa #rrggbb)');
     const avatar = b.avatar_url === undefined ? req.user.avatar_url : (cleanText(b.avatar_url, 500) || null);
+    // VC-AUT-12: la foto solo puede ser una dirección https (nada de javascript:, data: ni http:).
+    if (avatar && !/^https:\/\/[^\s"'<>]+$/i.test(avatar)) throw new HttpError(400, 'La foto tiene que ser una dirección https');
     // Telefono: solo informativo (no identifica ni vincula a nadie; los contactos se vinculan por email).
     const telefono = b.telefono === undefined ? req.user.telefono : (cleanText(b.telefono, 30) || null);
     if (telefono && !normalizePhone(telefono)) throw new HttpError(400, 'Teléfono inválido');

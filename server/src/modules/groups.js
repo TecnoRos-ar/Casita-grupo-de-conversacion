@@ -1,6 +1,7 @@
 const { query, tx } = require('../config/db');
 const { HttpError, requireUuid, cleanText } = require('../lib/http');
 const { requireUser, isGroupMember, isGroupAdmin } = require('../auth');
+const { publishToUsers } = require('../realtime');
 
 const BG_RE = /^#[0-9a-f]{6}$/i;
 const DEFAULT_BG = ['#ffe3d3', '#dcf1e6', '#e5e1fb', '#fbe0de', '#d8eef7', '#fdf0d5', '#f5ddf0', '#e4f0d6'];
@@ -100,6 +101,46 @@ module.exports = async function groupRoutes(app) {
       await addMembers(db, req.params.id, conv.id, members);
       return { agregados: members.length };
     });
+  });
+
+  // Sacar a un miembro (solo admins) o salir del grupo (cualquier miembro, con su propio id).
+  // CAS-HAL-14: el grupo nunca queda sin admin. Si sale el único admin, pasa a serlo el miembro
+  // más antiguo; si no queda nadie, el grupo se elimina.
+  app.delete('/groups/:id/members/:userId', async (req, reply) => {
+    requireUuid(req.params.id, 'Grupo');
+    requireUuid(req.params.userId, 'Miembro');
+    const self = req.params.userId === req.user.id;
+    const avisar = await tx(async db => {
+      if (!(await isGroupMember(db, req.params.id, req.user.id))) throw new HttpError(404, 'Grupo no encontrado');
+      if (!self && !(await isGroupAdmin(db, req.params.id, req.user.id))) {
+        throw new HttpError(403, 'Solo un admin puede sacar miembros');
+      }
+      const quitado = await db.query(
+        'DELETE FROM group_members WHERE group_id = $1 AND user_id = $2 RETURNING role',
+        [req.params.id, req.params.userId]);
+      if (!quitado.rows[0]) throw new HttpError(404, 'Esa persona no es miembro del grupo');
+      await db.query(
+        `DELETE FROM conversation_members cm USING conversations c
+          WHERE cm.conversation_id = c.id AND c.group_id = $1 AND cm.user_id = $2`,
+        [req.params.id, req.params.userId]);
+      await db.query(
+        `DELETE FROM voice_participants vp USING voice_channels vc
+          WHERE vp.channel_id = vc.id AND vc.group_id = $1 AND vp.user_id = $2`,
+        [req.params.id, req.params.userId]);
+      const quedan = (await db.query(
+        'SELECT user_id, role FROM group_members WHERE group_id = $1 ORDER BY joined_at', [req.params.id])).rows;
+      if (!quedan.length) {
+        await db.query('DELETE FROM groups WHERE id = $1', [req.params.id]);
+        return [req.params.userId];
+      }
+      if (!quedan.some(m => m.role === 'admin')) {
+        await db.query("UPDATE group_members SET role = 'admin' WHERE group_id = $1 AND user_id = $2",
+          [req.params.id, quedan[0].user_id]);
+      }
+      return [req.params.userId, ...quedan.map(m => m.user_id)];
+    });
+    publishToUsers(avisar, { type: 'group_update', groupId: req.params.id, removedUserId: req.params.userId });
+    return reply.code(204).send();
   });
 
   app.delete('/groups/:id', async (req, reply) => {

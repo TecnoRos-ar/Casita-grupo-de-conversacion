@@ -14,6 +14,15 @@ const PEOPLE = [
 
 async function seed() {
   await migrate();
+  // CAS-HAL-21: con SEED_ONLY_IF_EMPTY=1 (docker-compose, en cada arranque) solo se cargan los
+  // datos de ejemplo si la base no tiene perfiles; así no se pisan los cambios hechos.
+  if (process.env.SEED_ONLY_IF_EMPTY === '1') {
+    const { rows } = await pool.query('SELECT EXISTS (SELECT 1 FROM profiles) AS hay');
+    if (rows[0].hay) {
+      console.log('Datos de ejemplo: la base ya tiene perfiles, no se tocan.');
+      return;
+    }
+  }
   await tx(async db => {
     const ids = [];
     for (const [nombre, telefono, color] of PEOPLE) {

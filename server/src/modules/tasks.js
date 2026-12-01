@@ -4,6 +4,7 @@ const { HttpError, requireUuid, cleanText, validDate } = require('../lib/http');
 const { requireUser, isGroupMember } = require('../auth');
 const { insertMessage, ensureDirectConversation, areLinked } = require('../lib/chat');
 const { publishMessage } = require('../realtime');
+const { sendPush, recortar } = require('../lib/push');
 
 const ESTADOS = ['pending', 'in_progress', 'done'];
 const REMIND_EVERY_MINUTES = 60;
@@ -71,7 +72,7 @@ module.exports = async function taskRoutes(app) {
       throw new HttpError(400, 'Asigna la tarea a una persona o a un grupo (solo uno)');
     }
 
-    const { id, message } = await tx(async db => {
+    const { id, message, avisar } = await tx(async db => {
       let conversationId = null;
       let destino;
       if (toGroup) {
@@ -105,10 +106,16 @@ module.exports = async function taskRoutes(app) {
             texto: `Nueva tarea para ${destino}: "${titulo}"${due ? ` · vence ${due}` : ''}`
           })
         : null;
-      return { id: t.id, message };
+      // Push de tarea asignada: a la persona, o a los miembros del grupo (menos quien la crea).
+      const avisar = toGroup
+        ? (await db.query('SELECT user_id FROM group_members WHERE group_id = $1 AND user_id <> $2',
+            [toGroup, req.user.id])).rows.map(r => r.user_id)
+        : (toUser !== req.user.id ? [toUser] : []);
+      return { id: t.id, message, avisar };
     });
 
     await publishAll([message]);
+    sendPush(avisar, { tipo: 'tarea', taskId: id, title: `Nueva tarea de ${req.user.nombre}`, body: recortar(titulo) });
     return reply.code(201).send(await loadTask({ query }, id));
   });
 

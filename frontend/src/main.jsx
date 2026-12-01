@@ -43,6 +43,45 @@ const formatTime = iso =>
 const formatDate = day =>
   day ? new Date(`${day}T12:00:00`).toLocaleDateString('es-AR', { day: 'numeric', month: 'short' }) : '';
 
+/* ------------------------------------------------------------------ notificaciones push */
+
+// CAS-HAL-31: el brief pide push de mensajes nuevos y de tareas asignadas.
+const pushSupported = () =>
+  typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+
+function base64ToBytes(base64) {
+  const padded = (base64 + '='.repeat((4 - (base64.length % 4)) % 4)).replace(/-/g, '+').replace(/_/g, '/');
+  return Uint8Array.from(atob(padded), c => c.charCodeAt(0));
+}
+
+async function currentPushSubscription() {
+  if (!pushSupported()) return null;
+  const registration = await navigator.serviceWorker.getRegistration();
+  return registration ? registration.pushManager.getSubscription() : null;
+}
+
+async function enablePush() {
+  if (!pushSupported()) throw new Error('Este navegador no permite notificaciones push');
+  const { publicKey } = await request('/push/key');
+  if (!publicKey) throw new Error('El servidor todavía no tiene las notificaciones configuradas');
+  if ((await Notification.requestPermission()) !== 'granted') {
+    throw new Error('Las notificaciones están bloqueadas: habilitalas en el navegador');
+  }
+  const registration = await navigator.serviceWorker.register('/sw.js');
+  await navigator.serviceWorker.ready;
+  const subscription = (await registration.pushManager.getSubscription())
+    || await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: base64ToBytes(publicKey) });
+  await post('/push/subscriptions', subscription.toJSON());
+}
+
+// Al salir o desactivarlas: este dispositivo deja de recibir las notificaciones de la cuenta.
+async function disablePush() {
+  const subscription = await currentPushSubscription().catch(() => null);
+  if (!subscription) return;
+  await request('/push/subscriptions', { method: 'DELETE', body: JSON.stringify({ endpoint: subscription.endpoint }) }).catch(() => {});
+  await subscription.unsubscribe().catch(() => {});
+}
+
 /* ------------------------------------------------------------------ tiempo real */
 
 // WebSocket con reconexion. En despliegues serverless (Vercel/Netlify) no existe:
@@ -344,7 +383,7 @@ function GroupSheet({ contacts, onClose, onCreate }) {
   );
 }
 
-function MembersSheet({ group, contacts, onClose, onChanged, onError }) {
+function MembersSheet({ group, contacts, profile, onClose, onChanged, onError }) {
   const [members, setMembers] = useState([]);
   const [selected, setSelected] = useState([]);
   const isAdmin = group.role === 'admin';
@@ -368,6 +407,19 @@ function MembersSheet({ group, contacts, onClose, onChanged, onError }) {
     } catch (cause) { onError(cause); }
   }
 
+  // Sacar a alguien (admin) o salir uno mismo del grupo.
+  async function takeOut(member) {
+    const self = member.id === profile.id;
+    const question = self ? `¿Salir del grupo "${group.nombre}"?` : `¿Sacar a ${member.nombre} del grupo?`;
+    if (!window.confirm(question)) return;
+    try {
+      await request(`/groups/${group.id}/members/${member.id}`, { method: 'DELETE' });
+      if (self) { onChanged(true); return; }
+      await load();
+      onChanged();
+    } catch (cause) { onError(cause); }
+  }
+
   async function remove() {
     if (!window.confirm(`¿Eliminar el grupo "${group.nombre}" para todos?`)) return;
     try {
@@ -384,6 +436,9 @@ function MembersSheet({ group, contacts, onClose, onChanged, onError }) {
           <article className="card" key={member.id}>
             <Avatar name={member.nombre} color={member.color} />
             <div><strong>{member.nombre}</strong><small>{member.role === 'admin' ? 'Admin' : member.telefono || 'Miembro'}</small></div>
+            {isAdmin && member.id !== profile.id && (
+              <button className="secondary" onClick={() => takeOut(member)}>Sacar</button>
+            )}
           </article>
         ))}
       </div>
@@ -407,6 +462,7 @@ function MembersSheet({ group, contacts, onClose, onChanged, onError }) {
           <button className="primary" disabled={!selected.length} onClick={add}>Agregar al grupo</button>
         </>
       )}
+      <button className="secondary" onClick={() => takeOut({ id: profile.id, nombre: profile.nombre })}>Salir del grupo</button>
       {isAdmin && <button className="danger" onClick={remove}>Eliminar grupo</button>}
     </Sheet>
   );
@@ -639,6 +695,14 @@ function AccountSheet({ profile, onClose, onProfile, onSignOutAll, onError }) {
     onProfile(await request('/me/recovery-email', { method: 'DELETE' }));
   });
 
+  const [pushOn, setPushOn] = useState(false);
+  useEffect(() => { currentPushSubscription().then(sub => setPushOn(Boolean(sub))).catch(() => {}); }, []);
+  const togglePush = guard(async () => {
+    if (pushOn) { await disablePush(); setPushOn(false); return; }
+    await enablePush();
+    setPushOn(true);
+  });
+
   return (
     <Sheet title="Mi cuenta" onClose={onClose}>
       <label>Email principal</label>
@@ -666,6 +730,12 @@ function AccountSheet({ profile, onClose, onProfile, onSignOutAll, onError }) {
           {sent && <p className="hint">Si el correo se puede usar, te llegará un link (vale 15 minutos).</p>}
         </>
       )}
+
+      <h2 className="section-title">Notificaciones</h2>
+      <p className="hint">Avisos en este dispositivo de mensajes nuevos y de tareas que te asignan.</p>
+      <button className="secondary" disabled={!pushSupported()} onClick={togglePush}>
+        {!pushSupported() ? 'Este navegador no permite notificaciones' : pushOn ? 'Desactivar notificaciones' : 'Activar notificaciones'}
+      </button>
 
       <h2 className="section-title">Seguridad</h2>
       <button className="danger" onClick={onSignOutAll}>Cerrar todas las sesiones</button>
@@ -695,6 +765,18 @@ function App() {
 
   const selectedGroup = groups.find(group => group.id === selectedGroupId) || null;
   const activeDm = conversations.find(conversation => conversation.id === activeDmId) || null;
+  // CAS-HAL-29: si la otra persona me eliminó de sus contactos, el chat abierto deja de existir.
+  const dmVisto = useRef(false);
+  useEffect(() => {
+    if (screen !== 'dm' || !activeDmId) { dmVisto.current = false; return; }
+    if (activeDm) { dmVisto.current = true; return; }
+    if (dmVisto.current) {
+      dmVisto.current = false;
+      setActiveDmId(null);
+      setScreen('direct');
+      setToast({ text: 'Este chat ya no está disponible: ya no son contactos.', kind: 'error', id: Date.now() });
+    }
+  }, [screen, activeDmId, activeDm]);
   const openConversationId =
     screen === 'group' && groupTab === 'chat' ? selectedGroup?.conversation_id
       : screen === 'dm' ? activeDm?.id : null;
@@ -759,6 +841,7 @@ function App() {
   }, []);
 
   const signOut = useCallback(async () => {
+    await disablePush();
     await post('/auth/logout').catch(() => {});
     logout();
   }, [logout]);
@@ -790,6 +873,9 @@ function App() {
 
   // Eventos del servidor
   const stateRef = useRef({});
+  const profileIdRef = useRef(null);
+  profileIdRef.current = profile?.id;
+  const goHomeRef = useRef(() => {});
   stateRef.current = { openConversationId, screen, groupTab, selectedGroupId };
   const connected = useRealtime(profile?.id, event => {
     setLastEvent(event);
@@ -799,6 +885,11 @@ function App() {
       if (event.message?.es_evento_tarea) request('/tasks').then(setTasks).catch(() => {});
     }
     if (event.type === 'contact_request' || event.type === 'contact_update') {
+      loadData().catch(() => {});
+    }
+    if (event.type === 'group_update') {
+      // Si me sacaron del grupo que tengo abierto, vuelvo al inicio.
+      if (event.removedUserId === profileIdRef.current && state.selectedGroupId === event.groupId) goHomeRef.current();
       loadData().catch(() => {});
     }
     if (event.type === 'voice') {
@@ -813,6 +904,7 @@ function App() {
   /* ---- navegacion ---- */
 
   const goHome = () => { setSelectedGroupId(null); setActiveDmId(null); setScreen('home'); };
+  goHomeRef.current = goHome;
 
   const openGroup = group => {
     setSelectedGroupId(group.id);
@@ -875,7 +967,20 @@ function App() {
     notify(accept ? 'Contacto aceptado' : 'Solicitud rechazada');
   });
 
+  // CAS-HAL-12: eliminar un contacto. El vínculo es mutuo: se corta el chat directo y no se
+  // pueden delegar tareas nuevas en ningún sentido (las tareas ya creadas se pueden terminar).
+  const removeContact = run(async contact => {
+    const aviso = contact.linked_user_id
+      ? `¿Eliminar a ${contact.nombre} de tus contactos? Ya no van a poder chatear ni delegarse tareas nuevas.`
+      : `¿Eliminar a ${contact.nombre} de tus contactos?`;
+    if (!window.confirm(aviso)) return;
+    await request(`/contacts/${contact.id}`, { method: 'DELETE' });
+    await loadData();
+    notify('Contacto eliminado');
+  });
+
   const signOutAll = run(async () => {
+    await disablePush();
     await post('/auth/logout-all');
     logout();
   });
@@ -1093,6 +1198,11 @@ function App() {
                   {contact.estado === 'linked' && <span className="status linked">En Casita</span>}
                   {contact.estado === 'invited' && <span className="status pending">Esperando confirmación</span>}
                   {contact.estado === 'no_email' && <span className="status pending">Sin email</span>}
+                  <button
+                    className="secondary"
+                    aria-label={`Eliminar a ${contact.nombre}`}
+                    onClick={event => { event.stopPropagation(); removeContact(contact); }}
+                  >Eliminar</button>
                 </article>
               ))}
               {!contacts.length && <p className="empty">Todavía no tenés contactos.</p>}
@@ -1134,6 +1244,7 @@ function App() {
         <MembersSheet
           group={selectedGroup}
           contacts={contacts}
+          profile={profile}
           onClose={() => setSheet(null)}
           onError={fail}
           onChanged={removed => {

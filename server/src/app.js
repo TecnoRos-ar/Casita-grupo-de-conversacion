@@ -76,6 +76,7 @@ async function buildApp() {
   await app.register(require('./modules/conversations'));
   await app.register(require('./modules/tasks'));
   await app.register(require('./modules/voice'));
+  await app.register(require('./modules/push'));
 
   return app;
 }
