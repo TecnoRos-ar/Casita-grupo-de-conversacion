@@ -20,6 +20,11 @@ async function create(data) {
        VALUES ('group', $1)`,
       [group.rows[0].id]
     );
+    await client.query(
+      `INSERT INTO voice_channels (group_id, nombre)
+       VALUES ($1, 'Sala general')`,
+      [group.rows[0].id]
+    );
     await client.query('COMMIT');
     return group.rows[0];
   } catch (error) {
@@ -66,11 +71,97 @@ async function addMember(groupId, userId, rol = 'member') {
 }
 
 async function removeMember(groupId, userId) {
-  const result = await pool.query(
-    'DELETE FROM group_members WHERE group_id = $1 AND user_id = $2 RETURNING *',
-    [groupId, userId]
-  );
-  return result.rows[0] || null;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('SELECT id FROM groups WHERE id = $1 FOR UPDATE', [groupId]);
+    const member = await client.query(
+      'SELECT rol FROM group_members WHERE group_id = $1 AND user_id = $2',
+      [groupId, userId]
+    );
+    if (!member.rowCount) {
+      await client.query('COMMIT');
+      return null;
+    }
+    if (member.rows[0].rol === 'admin') {
+      const admins = await client.query(
+        "SELECT count(*)::int AS count FROM group_members WHERE group_id = $1 AND rol = 'admin'",
+        [groupId]
+      );
+      if (admins.rows[0].count <= 1) {
+        throw Object.assign(new Error('El grupo debe conservar al menos un administrador'), { statusCode: 409 });
+      }
+    }
+    await client.query(
+      `DELETE FROM voice_participants vp USING voice_channels vc
+       WHERE vp.voice_channel_id = vc.id AND vc.group_id = $1 AND vp.user_id = $2`,
+      [groupId, userId]
+    );
+    const result = await client.query(
+      'DELETE FROM group_members WHERE group_id = $1 AND user_id = $2 RETURNING *',
+      [groupId, userId]
+    );
+    await client.query('COMMIT');
+    return result.rows[0] || null;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+async function leave(groupId, userId) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('SELECT id FROM groups WHERE id = $1 FOR UPDATE', [groupId]);
+    const member = await client.query(
+      'SELECT rol FROM group_members WHERE group_id = $1 AND user_id = $2',
+      [groupId, userId]
+    );
+    if (!member.rowCount) {
+      await client.query('COMMIT');
+      return null;
+    }
+    if (member.rows[0].rol === 'admin') {
+      const admins = await client.query(
+        "SELECT 1 FROM group_members WHERE group_id = $1 AND rol = 'admin' AND user_id <> $2 LIMIT 1",
+        [groupId, userId]
+      );
+      if (!admins.rowCount) {
+        const successor = await client.query(
+          `SELECT user_id FROM group_members
+           WHERE group_id = $1 AND user_id <> $2
+           ORDER BY joined_at, user_id LIMIT 1`,
+          [groupId, userId]
+        );
+        if (!successor.rowCount) {
+          throw Object.assign(new Error('No podés salir porque sos el único miembro administrador'), { statusCode: 409 });
+        }
+        await client.query(
+          "UPDATE group_members SET rol = 'admin' WHERE group_id = $1 AND user_id = $2",
+          [groupId, successor.rows[0].user_id]
+        );
+      }
+    }
+    await client.query(
+      `DELETE FROM voice_participants vp USING voice_channels vc
+       WHERE vp.voice_channel_id = vc.id AND vc.group_id = $1 AND vp.user_id = $2`,
+      [groupId, userId]
+    );
+    const result = await client.query(
+      'DELETE FROM group_members WHERE group_id = $1 AND user_id = $2 RETURNING *',
+      [groupId, userId]
+    );
+    await client.query('COMMIT');
+    return result.rows[0] || null;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 async function members(groupId) {
@@ -85,4 +176,4 @@ async function members(groupId) {
   return result.rows;
 }
 
-module.exports = { create, listForUser, getForUser, addMember, removeMember, members };
+module.exports = { create, listForUser, getForUser, addMember, removeMember, leave, members };

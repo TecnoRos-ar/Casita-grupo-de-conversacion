@@ -7,6 +7,9 @@ async function create(request, reply) {
   if (request.body.assignee_user_id && request.body.assignee_group_id) {
     return reply.code(400).send({ error: 'Indique solo un destinatario' });
   }
+  if (!await repository.canAssign({ ...request.body, created_by: request.user.id })) {
+    return reply.code(400).send({ error: 'La tarea debe asignarse en una conversación compartida con el destinatario' });
+  }
   return reply.code(201).send(await repository.create({
     ...request.body,
     created_by: request.user.id

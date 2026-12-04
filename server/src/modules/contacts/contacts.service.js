@@ -19,11 +19,17 @@ async function importContacts(ownerId, contacts) {
       estado: profile ? 'linked' : 'pending'
     }));
   }
-  return imported;
+  return { contacts: imported, skipped: contacts.length - imported.length };
+}
+
+async function linkPending(phone, userId) {
+  if (!phone) return;
+  await repository.linkPending(phone, userId);
 }
 
 module.exports = {
   importContacts,
+  linkPending,
   list: repository.list,
   remove: repository.remove
 };

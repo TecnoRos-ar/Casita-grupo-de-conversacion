@@ -43,13 +43,7 @@ async function seed() {
         `INSERT INTO profiles
           (id, nombre, telefono, telefono_normalizado, color)
          VALUES ($1, $2, $3, $4, $5)
-         ON CONFLICT (id)
-         DO UPDATE SET
-           nombre = EXCLUDED.nombre,
-           telefono = EXCLUDED.telefono,
-           telefono_normalizado = EXCLUDED.telefono_normalizado,
-           color = EXCLUDED.color,
-           updated_at = now()`,
+         ON CONFLICT (id) DO NOTHING`,
         [user.id, user.nombre, user.telefono, user.telefono_normalizado, user.color]
       );
     }
@@ -60,13 +54,7 @@ async function seed() {
         `INSERT INTO contacts
           (owner_id, nombre, telefono, telefono_normalizado, linked_user_id, estado)
          VALUES ($1, $2, $3, $4, $5, 'linked')
-         ON CONFLICT (owner_id, telefono_normalizado)
-         DO UPDATE SET
-           nombre = EXCLUDED.nombre,
-           telefono = EXCLUDED.telefono,
-           linked_user_id = EXCLUDED.linked_user_id,
-           estado = 'linked',
-           updated_at = now()`,
+         ON CONFLICT (owner_id, telefono_normalizado) DO NOTHING`,
         [ownerId, user.nombre, user.telefono,
           user.telefono_normalizado, user.id]
       );
@@ -97,20 +85,14 @@ async function seed() {
       await client.query(
         `INSERT INTO groups (id, nombre, emoji, color, created_by)
          VALUES ($1, $2, $3, $4, $5)
-         ON CONFLICT (id)
-         DO UPDATE SET
-           nombre = EXCLUDED.nombre,
-           emoji = EXCLUDED.emoji,
-           color = EXCLUDED.color,
-           updated_at = now()`,
+         ON CONFLICT (id) DO NOTHING`,
         [group.id, group.nombre, group.emoji, group.color, ownerId]
       );
 
       await client.query(
         `INSERT INTO group_members (group_id, user_id, rol)
          VALUES ($1, $2, 'admin')
-         ON CONFLICT (group_id, user_id)
-         DO UPDATE SET rol = 'admin'`,
+         ON CONFLICT (group_id, user_id) DO NOTHING`,
         [group.id, ownerId]
       );
 
@@ -118,8 +100,7 @@ async function seed() {
         await client.query(
           `INSERT INTO group_members (group_id, user_id, rol)
            VALUES ($1, $2, 'member')
-           ON CONFLICT (group_id, user_id)
-           DO UPDATE SET rol = 'member'`,
+           ON CONFLICT (group_id, user_id) DO NOTHING`,
           [group.id, user.id]
         );
       }
@@ -192,14 +173,7 @@ async function seed() {
           (id, titulo, detalle, created_by, assignee_user_id,
            assignee_group_id, conversation_id, due_date, estado, taken_by)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-         ON CONFLICT (id)
-         DO UPDATE SET
-           titulo = EXCLUDED.titulo,
-           detalle = EXCLUDED.detalle,
-           estado = EXCLUDED.estado,
-           due_date = EXCLUDED.due_date,
-           taken_by = EXCLUDED.taken_by,
-           updated_at = now()`,
+         ON CONFLICT (id) DO NOTHING`,
         [task.id, task.titulo, task.detalle, task.created_by,
           task.assignee_user_id, task.assignee_group_id,
           workConversationId, task.due_date, task.estado,

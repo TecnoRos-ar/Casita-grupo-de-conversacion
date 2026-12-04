@@ -13,6 +13,7 @@ async function routes(app) {
   app.delete('/groups/:id/members/:userId', {
     preHandler: authenticate
   }, controller.removeMember);
+  app.delete('/groups/:id/leave', { preHandler: authenticate }, controller.leave);
 }
 
 module.exports = routes;

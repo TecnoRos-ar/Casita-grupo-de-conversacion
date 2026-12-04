@@ -56,9 +56,14 @@ async function createDirect(userId, otherId) {
 
 async function listForUser(userId) {
   const result = await pool.query(
-    `SELECT c.*, g.nombre AS group_nombre
+    `SELECT c.*, g.nombre AS group_nombre,
+       other_member.user_id AS other_user_id,
+       other_profile.nombre AS other_nombre
      FROM conversations c
      LEFT JOIN groups g ON g.id = c.group_id
+     LEFT JOIN conversation_members other_member
+       ON other_member.conversation_id = c.id AND other_member.user_id <> $1
+     LEFT JOIN profiles other_profile ON other_profile.id = other_member.user_id
      WHERE c.tipo = 'direct' AND EXISTS (
        SELECT 1 FROM conversation_members cm
        WHERE cm.conversation_id = c.id AND cm.user_id = $1

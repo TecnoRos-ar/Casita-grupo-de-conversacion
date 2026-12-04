@@ -35,4 +35,10 @@ async function removeMember(request, reply) {
   return reply.code(204).send();
 }
 
-module.exports = { create, list, get, addMember, removeMember };
+async function leave(request, reply) {
+  const removed = await repository.leave(request.params.id, request.user.id);
+  if (!removed) return reply.code(404).send({ error: 'No sos miembro de este grupo' });
+  return reply.code(204).send();
+}
+
+module.exports = { create, list, get, addMember, removeMember, leave };

@@ -1,10 +1,14 @@
 const repository = require('./push.repository');
 
 async function subscribe(request, reply) {
-  return reply.code(201).send(await repository.subscribe(
+  const subscription = await repository.subscribe(
     request.user.id,
     request.body
-  ));
+  );
+  if (!subscription) {
+    return reply.code(409).send({ error: 'La suscripción ya pertenece a otro usuario' });
+  }
+  return reply.code(201).send(subscription);
 }
 
 async function unsubscribe(request, reply) {

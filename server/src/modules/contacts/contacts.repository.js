@@ -34,4 +34,14 @@ async function remove(ownerId, id) {
   return result.rows[0] || null;
 }
 
-module.exports = { list, upsert, remove };
+async function linkPending(phone, userId) {
+  await pool.query(
+    `UPDATE contacts
+     SET linked_user_id = $2, estado = 'linked', updated_at = now()
+     WHERE telefono_normalizado = $1 AND linked_user_id IS NULL
+       AND owner_id <> $2`,
+    [phone, userId]
+  );
+}
+
+module.exports = { list, upsert, remove, linkPending };

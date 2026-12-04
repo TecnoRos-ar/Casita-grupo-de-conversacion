@@ -4,20 +4,38 @@ import './styles.css';
 
 const API = import.meta.env.VITE_API_URL || '/api';
 
+function apiErrorMessage(status, body) {
+  if (body.error && body.error !== 'Bad Request') return body.error;
+  if (status === 400) return 'Revisá los datos ingresados e intentá nuevamente.';
+  if (status === 401) return 'Tu sesión no es válida. Volvé a ingresar.';
+  if (status === 403) return 'No tenés permiso para realizar esta acción.';
+  if (status === 404) return 'No se encontró el elemento solicitado.';
+  return body.message || `Error ${status}`;
+}
+
 async function request(path, options = {}) {
   const userId = localStorage.getItem('casita_user_id');
-  const response = await fetch(`${API}${path}`, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(userId ? { 'x-user-id': userId } : {}),
-      ...options.headers
-    }
-  });
+  let response;
+  try {
+    response = await fetch(`${API}${path}`, {
+      ...options,
+      headers: {
+        ...(options.body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        ...(userId ? { 'x-user-id': userId } : {}),
+        ...options.headers
+      }
+    });
+  } catch {
+    const message = 'No se pudo conectar con Casita. Revisá tu conexión e intentá de nuevo.';
+    window.dispatchEvent(new CustomEvent('casita:api-error', { detail: message }));
+    throw new Error(message);
+  }
 
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
-    throw new Error(body.error || `Error ${response.status}`);
+    const message = apiErrorMessage(response.status, body);
+    window.dispatchEvent(new CustomEvent('casita:api-error', { detail: message }));
+    throw new Error(message);
   }
 
   if (response.status === 204) return null;
@@ -91,6 +109,15 @@ function ProfileSetup({ onReady }) {
   );
 }
 
+function taskStatusLabel(status) {
+  return ({
+    pending: 'Pendiente',
+    in_progress: 'En curso',
+    done: 'Hecha',
+    overdue: 'Vencida'
+  })[status] || status;
+}
+
 function App() {
   const [profile, setProfile] = useState(null);
   const [screen, setScreen] = useState('home');
@@ -102,6 +129,9 @@ function App() {
   const [groupTab, setGroupTab] = useState('chat');
   const [messages, setMessages] = useState([]);
   const [messageText, setMessageText] = useState('');
+  const [directMessages, setDirectMessages] = useState([]);
+  const [directMessageText, setDirectMessageText] = useState('');
+  const [selectedConversation, setSelectedConversation] = useState(null);
   const [voiceChannels, setVoiceChannels] = useState([]);
   const [taskFilter, setTaskFilter] = useState('mine');
   const [taskSheet, setTaskSheet] = useState(false);
@@ -141,6 +171,14 @@ function App() {
     loadData().catch(cause => setError(cause.message));
   }, [profile]);
 
+  useEffect(() => {
+    function showApiError(event) {
+      setError(event.detail);
+    }
+    window.addEventListener('casita:api-error', showApiError);
+    return () => window.removeEventListener('casita:api-error', showApiError);
+  }, []);
+
   async function openGroup(group) {
     setSelectedGroup(group);
     setScreen('group');
@@ -159,6 +197,53 @@ function App() {
     } else {
       setMessages([]);
     }
+  }
+
+  async function openDirectConversation(conversation) {
+    setSelectedConversation(conversation);
+    setScreen('direct-chat');
+    setDirectMessages(await request(`/conversations/${conversation.id}/messages`));
+    await request(`/conversations/${conversation.id}/read`, { method: 'POST' });
+  }
+
+  async function sendDirectMessage(event) {
+    event.preventDefault();
+    if (!selectedConversation || !directMessageText.trim()) return;
+    await request(`/conversations/${selectedConversation.id}/messages`, {
+      method: 'POST',
+      body: JSON.stringify({ texto: directMessageText.trim() })
+    });
+    setDirectMessageText('');
+    setDirectMessages(await request(`/conversations/${selectedConversation.id}/messages`));
+  }
+
+  async function createGroup() {
+    const nombre = window.prompt('Nombre del grupo');
+    if (!nombre?.trim()) return;
+    const emoji = window.prompt('Emoji', '🏠') || '🏠';
+    const group = await request('/groups', {
+      method: 'POST',
+      body: JSON.stringify({ nombre: nombre.trim(), emoji })
+    });
+    await loadData();
+    await openGroup(group);
+  }
+
+  async function startDirectChat(contact) {
+    if (!contact?.linked_user_id) {
+      setError('Este contacto todavía no tiene una cuenta vinculada.');
+      return;
+    }
+    const created = await request(`/conversations/direct/${contact.linked_user_id}`, {
+      method: 'POST'
+    });
+    await loadData();
+    const conversation = conversations.find(item => item.id === created.id) || {
+      ...created,
+      other_user_id: contact.linked_user_id,
+      other_nombre: contact.nombre
+    };
+    await openDirectConversation(conversation);
   }
 
   async function changeGroupTab(tab) {
@@ -194,12 +279,12 @@ function App() {
 
     if (taskTarget === 'group') {
       assigneeGroupId = taskAssignee || (selectedGroup?.id || groups[0]?.id);
-      const group = groups.find(item => item.id === assigneeGroupId);
+      const groupExists = groups.some(item => item.id === assigneeGroupId);
       const conversation = conversations.find(
         item => item.tipo === 'group' && item.group_id === assigneeGroupId
       );
       conversationId = conversation?.id;
-      if (group && !conversation) conversationId = null;
+      if (groupExists && !conversation) conversationId = null;
     } else {
       assigneeUserId = taskAssignee;
       const conversation = await request(`/conversations/direct/${assigneeUserId}`, {
@@ -217,10 +302,10 @@ function App() {
       method: 'POST',
       body: JSON.stringify({
         titulo: taskTitle,
-        detalle: taskDetail,
-        due_date: taskDue || null,
-        assignee_user_id: assigneeUserId,
-        assignee_group_id: assigneeGroupId,
+        ...(taskDetail.trim() ? { detalle: taskDetail.trim() } : {}),
+        ...(taskDue ? { due_date: taskDue } : {}),
+        ...(assigneeUserId ? { assignee_user_id: assigneeUserId } : {}),
+        ...(assigneeGroupId ? { assignee_group_id: assigneeGroupId } : {}),
         conversation_id: conversationId
       })
     });
@@ -275,12 +360,14 @@ function App() {
     displayedTasks = tasks.filter(task => task.assignee_group_id === selectedGroup.id);
   }
 
-  const title = screen === 'home' ? 'Mi Casita'
-    : screen === 'tasks' ? 'Tareas'
-    : screen === 'contacts' ? 'Contactos'
-    : screen === 'direct' ? 'Mensajes directos'
-    : screen === 'group' ? `${selectedGroup?.emoji || ''} ${selectedGroup?.nombre || 'Grupo'}`
-    : 'Grupos';
+  const title = ({
+    home: 'Mi Casita',
+    tasks: 'Tareas',
+    contacts: 'Contactos',
+    direct: 'Mensajes directos',
+    'direct-chat': selectedConversation?.other_nombre || 'Chat directo',
+    group: `${selectedGroup?.emoji || ''} ${selectedGroup?.nombre || 'Grupo'}`
+  })[screen] || 'Grupos';
 
   return (
     <div className="app">
@@ -290,10 +377,16 @@ function App() {
           <small>{profile.nombre}</small>
         </div>
         <div className="header-actions">
-          {error && <button className="icon error-icon" onClick={() => setError('')} title={error}>!</button>}
           <button className="icon logout" onClick={logout} title="Cerrar sesion">↪</button>
         </div>
       </header>
+
+      {error && (
+        <div className="app-error" role="alert">
+          <span>{error}</span>
+          <button type="button" aria-label="Cerrar aviso" onClick={() => setError('')}>×</button>
+        </div>
+      )}
 
       <main>
         {screen === 'home' && (
@@ -314,29 +407,21 @@ function App() {
                 </button>
               ))}
             </div>
+              <button className="primary compact home-create-group" onClick={createGroup}>＋ Crear grupo</button>
           </section>
         )}
 
         {screen === 'groups' && (
           <section>
-            <button className="primary compact" onClick={async () => {
-              const nombre = window.prompt('Nombre del grupo');
-              if (!nombre) return;
-              const emoji = window.prompt('Emoji', '🏠') || '🏠';
-              const group = await request('/groups', {
-                method: 'POST',
-                body: JSON.stringify({ nombre, emoji })
-              });
-              await loadData();
-              await openGroup(group);
-            }}>Crear grupo</button>
+            <button className="primary compact" onClick={createGroup}>Crear grupo</button>
             <div className="list">
               {groups.map(group => (
-                <article className="card group-card" key={group.id} onClick={() => openGroup(group)}>
+                <button type="button" className="card group-card" key={group.id}
+                  onClick={() => { void openGroup(group); }}>
                   <span className="emoji">{group.emoji || '●'}</span>
                   <div><strong>{group.nombre}</strong><small>Chat · Voz · Tareas</small></div>
                   <span className="chevron">›</span>
-                </article>
+                </button>
               ))}
               {!groups.length && <p className="empty">Todavia no tienes grupos.</p>}
             </div>
@@ -419,10 +504,14 @@ function App() {
                     <div>
                       <strong>{task.titulo}</strong>
                       {task.detalle && <small>{task.detalle}</small>}
+                      {task.due_date && <small>Vence: {new Date(`${task.due_date}T12:00:00`).toLocaleDateString('es-AR')}</small>}
+                      {task.created_by_nombre && <small>De: {task.created_by_nombre}</small>}
+                      {task.assignee_nombre && <small>Para: {task.assignee_nombre}</small>}
+                      {task.taken_by_nombre && <small>Tomada por: {task.taken_by_nombre}</small>}
                     </div>
                     <div className="task-actions">
                       <span className={`status ${task.estado_visible || task.estado}`}>
-                        {task.estado_visible === 'overdue' ? 'Vencida' : task.estado}
+                        {taskStatusLabel(task.estado_visible || task.estado)}
                       </span>
                       {task.assignee_group_id && !task.taken_by && (
                         <button className="secondary" onClick={() => takeTask(task.id)}>Tomar</button>
@@ -449,22 +538,39 @@ function App() {
           <section>
             <button className="primary compact" onClick={async () => {
               if (!contacts.length) return setError('Importa un contacto primero');
+              const contactChoices = contacts.map((item, index) => `${index + 1}. ${item.nombre}`).join('\n');
               const selected = window.prompt(
-                `Elegí contacto por numero:\n${contacts.map((item, index) => `${index + 1}. ${item.nombre}`).join('\n')}`
+                `Elegí contacto por numero:\n${contactChoices}`
               );
               const contact = contacts[Number(selected) - 1];
-              if (!contact?.linked_user_id) return setError('El contacto no tiene una cuenta vinculada');
-              await request(`/conversations/direct/${contact.linked_user_id}`, { method: 'POST' });
-              await loadData();
+              await startDirectChat(contact);
             }}>Nuevo chat</button>
             <div className="list">
               {conversations.filter(item => item.tipo === 'direct').map(conversation => (
-                <article className="card" key={conversation.id}>
-                  <span className="avatar">C</span>
-                  <div><strong>Conversacion directa</strong><small>Chat privado</small></div>
+                <button type="button" className="card group-card" key={conversation.id}
+                  onClick={() => { void openDirectConversation(conversation); }}>
+                  <span className="avatar">{(conversation.other_nombre || '?').slice(0, 1).toUpperCase()}</span>
+                  <div><strong>{conversation.other_nombre || 'Chat directo'}</strong><small>Chat privado</small></div>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {screen === 'direct-chat' && selectedConversation && (
+          <section className="chat-panel">
+            <div className="chat-messages">
+              {directMessages.map(message => (
+                <article className={`message ${message.sender_id === profile.id ? 'mine' : ''}`} key={message.id}>
+                  {message.sender_id !== profile.id && <small>{message.sender_nombre}</small>}
+                  <span>{message.texto}</span>
                 </article>
               ))}
             </div>
+            <form className="composer" onSubmit={sendDirectMessage}>
+              <input value={directMessageText} onChange={event => setDirectMessageText(event.target.value)} placeholder="Escribir mensaje" />
+              <button type="submit">➤</button>
+            </form>
           </section>
         )}
 
@@ -474,10 +580,11 @@ function App() {
               const telefono = window.prompt('Numero de telefono');
               if (!telefono) return;
               const nombre = window.prompt('Nombre') || telefono;
-              await request('/contacts/import', {
+              const result = await request('/contacts/import', {
                 method: 'POST',
                 body: JSON.stringify({ contacts: [{ nombre, telefono }] })
               });
+              if (result.skipped) setError(`No se importaron ${result.skipped} contactos por tener un teléfono inválido.`);
               await loadData();
             }}>Importar contacto</button>
             <div className="list">
@@ -517,11 +624,14 @@ function App() {
                   <div>
                     <strong>{task.titulo}</strong>
                     {task.detalle && <small>{task.detalle}</small>}
-                    {task.due_date && <small>Vence: {task.due_date}</small>}
+                    {task.due_date && <small>Vence: {new Date(`${task.due_date}T12:00:00`).toLocaleDateString('es-AR')}</small>}
+                    {task.created_by_nombre && <small>De: {task.created_by_nombre}</small>}
+                    {task.assignee_nombre && <small>Para: {task.assignee_nombre}</small>}
+                    {task.taken_by_nombre && <small>Tomada por: {task.taken_by_nombre}</small>}
                   </div>
                   <div className="task-actions">
                     <span className={`status ${task.estado_visible || task.estado}`}>
-                      {task.estado_visible === 'overdue' ? 'Vencida' : task.estado}
+                      {taskStatusLabel(task.estado_visible || task.estado)}
                     </span>
                     {task.assignee_group_id && !task.taken_by && (
                       <button className="secondary" onClick={() => takeTask(task.id)}>Tomar</button>

@@ -4,7 +4,7 @@ Monorepo de Casita:
 
 - `frontend/`: PWA React creada con Vite.
 - `server/`: API Node.js con Fastify y PostgreSQL.
-- `migrations/`: esquema SQL de PostgreSQL.
+- `server/migrations/`: esquema SQL de PostgreSQL.
 - `docker-compose.yml`: PostgreSQL, pgAdmin y API local.
 - `api/` y `netlify/`: adaptadores de despliegue serverless.
 
@@ -50,8 +50,15 @@ Dentro de pgAdmin, registra el servidor PostgreSQL usando el host `postgres`, no
 
 ## Usuarios de prueba
 
-El arranque ejecuta el seed automaticamente. Estos usuarios pueden elegirse desde la
-pantalla inicial de `http://localhost:5173`:
+El arranque conserva los datos existentes y no ejecuta el seed automáticamente. Para
+crear los datos de demostración la primera vez, ejecuta:
+
+```powershell
+docker compose run --rm server npm run seed
+```
+
+El seed agrega los registros que faltan sin sobrescribir los existentes. Estos usuarios
+pueden elegirse desde la pantalla inicial de `http://localhost:5173`:
 
 | Usuario | Telefono |
 |---|---|
@@ -59,12 +66,6 @@ pantalla inicial de `http://localhost:5173`:
 | Lucia Gomez | +54 9 11 5555-1002 |
 | Martin Ruiz | +54 9 11 5555-1003 |
 | Diego Fernandez | +54 9 11 5555-1004 |
-
-Tambien puedes volver a crear los datos de prueba:
-
-```powershell
-docker compose run --rm server npm run seed
-```
 
 ## Ejecutar migraciones
 
@@ -85,6 +86,14 @@ x-user-id: UUID-DE-PERFIL
 ```
 
 Este encabezado es temporal y no debe enviarse ni aceptarse en produccion.
+El perfil debe existir; un encabezado ausente, inválido o asociado a un perfil inexistente
+responde `401`. `GET /api/profiles/:id` también requiere este encabezado.
+
+La importación `POST /api/contacts/import` incluye `skipped` junto con `imported` y
+`contacts`. Las conversaciones directas incluyen `other_user_id` y `other_nombre`; las
+tareas incluyen los nombres del creador, destinatario y persona que la tomó. Las fechas
+`due_date` se serializan como `AAAA-MM-DD`. Para abandonar un grupo se usa
+`DELETE /api/groups/:id/leave`; la operación conserva al menos un administrador.
 
 ## Probar sin Docker
 
@@ -99,6 +108,8 @@ Para iniciar solo el frontend:
 ```powershell
 npm run dev:frontend
 ```
+
+Las pruebas del servidor se ejecutan con `npm --prefix server test`.
 
 ## Desplegar
 

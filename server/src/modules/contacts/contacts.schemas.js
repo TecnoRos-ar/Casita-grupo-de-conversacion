@@ -10,8 +10,8 @@ module.exports = {
             type: 'object',
             required: ['telefono'],
             properties: {
-              nombre: { type: 'string' },
-              name: { type: 'string' },
+              nombre: { type: 'string', pattern: '\\S' },
+              name: { type: 'string', pattern: '\\S' },
               telefono: { type: 'string', minLength: 1 }
             }
           }

@@ -241,7 +241,38 @@ nav button.active { color: #e8673c; }
   background: #d6453d;
   color: #fff;
 }
-.group-card { cursor: pointer; }
+.app-error {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  width: calc(100% - 32px);
+  margin: 0 16px 8px;
+  border: 1px solid #d6453d;
+  border-radius: 10px;
+  background: #fbe0de;
+  color: #8f2924;
+  padding: 9px 12px;
+  text-align: left;
+  font-size: 13px;
+}
+.app-error button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+.home-create-group { display: block; margin: 0 auto 12px; }
+.group-card {
+  width: 100%;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
 .chevron { color: #8a7f76; font-size: 26px; }
 .tabs {
   display: flex;
